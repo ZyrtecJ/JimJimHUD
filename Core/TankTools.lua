@@ -23,6 +23,8 @@ local TAUNT_SPELLS = {
     ["Challenging Shout"] = true,
     ["Righteous Defense"] = true,
     ["Hand of Reckoning"] = true,
+    ["Growl"] = true,
+    ["Challenging Roar"] = true,
 }
 
 local MAJOR_CDS = {
@@ -31,12 +33,17 @@ local MAJOR_CDS = {
     ["Challenging Shout"] = "Challenging Shout!",
     ["Divine Shield"]     = "Divine Shield up!",
     ["Lay on Hands"]      = "Lay on Hands used!",
+    ["Frenzied Regeneration"] = "Frenzied Regeneration up!",
+    ["Barkskin"]          = "Barkskin up!",
+    ["Challenging Roar"]  = "Challenging Roar!",
 }
 
 local INTERRUPT_SPELLS = {
     ["Pummel"] = true,
     ["Shield Bash"] = true,
     ["Hammer of Justice"] = true,
+    ["Bash"] = true,
+    ["Feral Charge"] = true,
 }
 
 TT.lastAlertGUID = {}
@@ -72,6 +79,11 @@ function TT:IsTankSpecActive()
             return HUD.activeModule:IsTankRole()
         end
         return spec == "Protection"
+    elseif cls == "DRUID" then
+        if HUD.activeModule and HUD.activeModule.IsTankRole then
+            return HUD.activeModule:IsTankRole()
+        end
+        return false
     end
     return false
 end
