@@ -12,16 +12,18 @@ HUD:RegisterClassModule("PALADIN", P)
 P.classToken = "PALADIN"
 P.icon = "Interface\\Icons\\Spell_Holy_AuraOfLight"
 
--- Cathedral Gold & Radiant Light Theme
+-- Holy Yellow-Gold, Radiant Light & Angelic Wings Theme
+local PAL_RING = HUD.MEDIA_PATH .. "Paladin\\PaladinRingFrame"
 local THEME = {
-    gold      = { 1.00, 0.82, 0.30 },
-    light     = { 1.00, 0.94, 0.72 },
+    gold      = { 1.00, 0.86, 0.24 },
+    goldDeep  = { 1.00, 0.78, 0.14 },
+    light     = { 1.00, 0.97, 0.72 },
     rose      = { 0.96, 0.55, 0.73 },
     crimson   = { 0.96, 0.28, 0.26 },
     guardian  = { 0.22, 0.74, 0.98 },
-    holy      = { 1.00, 0.90, 0.48 },
-    obsidian  = { 0.06, 0.06, 0.09, 0.80 },
-    trimGold  = { 0.88, 0.70, 0.32, 0.65 },
+    holy      = { 1.00, 0.92, 0.34 },
+    obsidian  = { 0.10, 0.08, 0.02, 0.74 },
+    trimGold  = { 1.00, 0.86, 0.34, 0.82 },
 }
 
 -- =========================================================================
@@ -67,6 +69,7 @@ local CD_LISTS = {
 }
 
 local DEFAULT_CLASS_DB = {
+    showClassArt = true,
     showSealArc = true,
     showRightArc = true,
     showPips = true,
@@ -678,6 +681,23 @@ function P:Init(anchor)
 
     local radius = JimJimHUDDB.arcRadius or 155
 
+    -- 0. Angelic Wings & Celestial Halo Art Layer (behind arcs & top Buff Dock)
+    local wingL = self.root:CreateTexture(nil, "BACKGROUND", nil, -5)
+    wingL:SetTexture(HUD.MEDIA_PATH .. "Paladin\\PaladinWingLeft")
+    wingL:SetAlpha(0.62)
+    self.wingLeft = wingL
+
+    local wingR = self.root:CreateTexture(nil, "BACKGROUND", nil, -5)
+    wingR:SetTexture(HUD.MEDIA_PATH .. "Paladin\\PaladinWingRight")
+    wingR:SetAlpha(0.62)
+    self.wingRight = wingR
+
+    local haloTop = self.root:CreateTexture(nil, "BACKGROUND", nil, -4)
+    haloTop:SetTexture(HUD.MEDIA_PATH .. "Paladin\\PaladinHaloTop")
+    haloTop:SetAlpha(0.76)
+    self.haloTop = haloTop
+    self.wingPhase = 0
+
     -- 1. Left Primary Curved Arc: Active Seal Duration Timer
     self.sealArc = AE:CreateCurvedArc(self.root, {
         name = "JJHPallySealArc",
@@ -688,7 +708,8 @@ function P:Init(anchor)
         botDeg = 222,
         segments = 64,
         fillDirection = "BOTTOM_TO_TOP",
-        fillColor = THEME.gold,
+        fillColor = THEME.goldDeep,
+        fillColorEnd = THEME.light,
         trackColor = THEME.obsidian,
         trimColor = THEME.trimGold,
         showSpark = true,
@@ -704,7 +725,8 @@ function P:Init(anchor)
         botDeg = -42,
         segments = 64,
         fillDirection = "BOTTOM_TO_TOP",
-        fillColor = THEME.holy,
+        fillColor = THEME.goldDeep,
+        fillColorEnd = THEME.light,
         trackColor = THEME.obsidian,
         trimColor = THEME.trimGold,
         showSpark = true,
@@ -729,17 +751,17 @@ function P:Init(anchor)
     -- Top-Center Buff & Aura Dock: static status/toggle buttons (Aura, Blessing, Spec Utility)
     self.flyout = SB:CreatePickerFlyout("JJHPallyFlyout")
 
-    self.sealBtn = SB:CreateMedallion(self.root, "JJHPallySealBtn", 42, THEME.gold)
-    self.twistBtn = SB:CreateMedallion(self.root, "JJHPallyTwistBtn", 30, THEME.light)
-    self.rightCapBtn = SB:CreateMedallion(self.root, "JJHPallyRightCapBtn", 42, THEME.gold)
-    self.auraBtn = SB:CreateMedallion(self.root, "JJHPallyAuraBtn", 32, THEME.gold)
-    self.blessBtn = SB:CreateMedallion(self.root, "JJHPallyBlessBtn", 32, THEME.rose)
-    self.utilBtn = SB:CreateMedallion(self.root, "JJHPallyUtilBtn", 32, THEME.guardian)
+    self.sealBtn = SB:CreateMedallion(self.root, "JJHPallySealBtn", 42, THEME.gold, PAL_RING)
+    self.twistBtn = SB:CreateMedallion(self.root, "JJHPallyTwistBtn", 30, THEME.light, PAL_RING)
+    self.rightCapBtn = SB:CreateMedallion(self.root, "JJHPallyRightCapBtn", 42, THEME.gold, PAL_RING)
+    self.auraBtn = SB:CreateMedallion(self.root, "JJHPallyAuraBtn", 32, THEME.gold, PAL_RING)
+    self.blessBtn = SB:CreateMedallion(self.root, "JJHPallyBlessBtn", 32, THEME.light, PAL_RING)
+    self.utilBtn = SB:CreateMedallion(self.root, "JJHPallyUtilBtn", 32, THEME.holy, PAL_RING)
 
     -- 6. Bottom Curved Cooldown Crescent (up to 7 clickable known-spell medallions)
     self.cdButtons = {}
     for i = 1, 7 do
-        local b = SB:CreateMedallion(self.root, "JJHPallyCDBtn" .. i, 34, THEME.gold)
+        local b = SB:CreateMedallion(self.root, "JJHPallyCDBtn" .. i, 34, THEME.gold, PAL_RING)
         b:Hide()
         self.cdButtons[i] = b
     end
@@ -814,6 +836,34 @@ function P:ApplyLayout()
     if not self.root then return end
     local db = GetDB()
     local R = JimJimHUDDB.arcRadius or 155
+
+    -- Position & scale angelic wings + celestial halo symmetrically around the arcs
+    if self.wingLeft and self.wingRight and self.haloTop then
+        if db.showClassArt ~= false then
+            local sc = R / 155.0
+            local ww = 210 * sc
+            local wh = 420 * sc
+            local gap = R * 0.44
+            self.wingLeft:SetSize(ww, wh)
+            self.wingLeft:ClearAllPoints()
+            self.wingLeft:SetPoint("RIGHT", self.root, "CENTER", -gap, 8 * sc)
+            self.wingLeft:Show()
+
+            self.wingRight:SetSize(ww, wh)
+            self.wingRight:ClearAllPoints()
+            self.wingRight:SetPoint("LEFT", self.root, "CENTER", gap, 8 * sc)
+            self.wingRight:Show()
+
+            self.haloTop:SetSize(216 * sc, 108 * sc)
+            self.haloTop:ClearAllPoints()
+            self.haloTop:SetPoint("TOP", self.root, "TOP", 0, 14)
+            self.haloTop:Show()
+        else
+            self.wingLeft:Hide()
+            self.wingRight:Hide()
+            self.haloTop:Hide()
+        end
+    end
 
     if db.showSealArc then
         self.sealArc:Show()
@@ -1553,6 +1603,33 @@ function P:OnUpdate(elapsed)
     self.blessBtn:UpdateAnimation(elapsed)
     self.utilBtn:UpdateAnimation(elapsed)
 
+    -- Celestial Angel Wing breathing / proc flare animation
+    if db.showClassArt ~= false and self.wingLeft and self.wingRight and self.haloTop then
+        self.wingPhase = (self.wingPhase or 0) + elapsed * 2.2
+        local breath = 0.5 + 0.5 * math.sin(self.wingPhase)
+        local flare = state.vigilActive or state.infusionActive or state.castActive or (state.echoCount >= 3) or state.hsActive
+        local wAlpha, hAlpha
+        if flare then
+            wAlpha = 0.86 + 0.14 * breath
+            hAlpha = 0.92 + 0.08 * breath
+            self.wingLeft:SetVertexColor(1.0, 0.98, 0.82)
+            self.wingRight:SetVertexColor(1.0, 0.98, 0.82)
+        elseif HUD.inCombat or state.activeSeal then
+            wAlpha = 0.70 + 0.14 * breath
+            hAlpha = 0.80 + 0.12 * breath
+            self.wingLeft:SetVertexColor(1.0, 0.92, 0.56)
+            self.wingRight:SetVertexColor(1.0, 0.92, 0.56)
+        else
+            wAlpha = 0.48 + 0.10 * breath
+            hAlpha = 0.62 + 0.10 * breath
+            self.wingLeft:SetVertexColor(1.0, 0.88, 0.42)
+            self.wingRight:SetVertexColor(1.0, 0.88, 0.42)
+        end
+        self.wingLeft:SetAlpha(wAlpha)
+        self.wingRight:SetAlpha(wAlpha)
+        self.haloTop:SetAlpha(hAlpha)
+    end
+
     -- Show or hide actionable alert banner
     SetAlert(self, alertKey, alertText, ar or 1, ag or 0.3, ab or 0.25, alertSound)
 end
@@ -1631,6 +1708,15 @@ function P:UpdateTestMode(t, elapsed)
         self.rightArc:UpdateAnimation(elapsed)
     end
 
+    if db.showClassArt ~= false and self.wingLeft and self.wingRight and self.haloTop then
+        local breath = 0.5 + 0.5 * math.sin(t * 3.0)
+        self.wingLeft:SetVertexColor(1.0, 0.96, 0.72)
+        self.wingRight:SetVertexColor(1.0, 0.96, 0.72)
+        self.wingLeft:SetAlpha(0.76 + 0.22 * breath)
+        self.wingRight:SetAlpha(0.76 + 0.22 * breath)
+        self.haloTop:SetAlpha(0.84 + 0.14 * breath)
+    end
+
     self.auraBtn:SetDesaturated(false, 1.0)
     self.auraBtn:ResetRingColor()
     self.auraBtn:SetPulse(false)
@@ -1699,56 +1785,60 @@ function P:BuildOptionsPanel(panel, O)
         function() return db.showCooldownRow ~= false end,
         function(v) db.showCooldownRow = v; P:ApplyLayout() end)
 
-    O.CreateSectionHeader(panel, "Alerts & Reminders", 0, -168, 500)
+    optWidgets.showClassArt = O.CreateCheck(panel, "Angelic Wings & Celestial Halo Art", 0, -158,
+        function() return db.showClassArt ~= false end,
+        function(v) db.showClassArt = v; P:ApplyLayout() end)
 
-    optWidgets.alAura = O.CreateCheck(panel, "Missing Aura Alert", 0, -190,
+    O.CreateSectionHeader(panel, "Alerts & Reminders", 0, -188, 500)
+
+    optWidgets.alAura = O.CreateCheck(panel, "Missing Aura Alert", 0, -210,
         function() return db.alertMissingAura end,
         function(v) db.alertMissingAura = v end)
 
-    optWidgets.alSeal = O.CreateCheck(panel, "Missing Seal Alert (Combat)", 220, -190,
+    optWidgets.alSeal = O.CreateCheck(panel, "Missing Seal Alert (Combat)", 220, -210,
         function() return db.alertMissingSeal end,
         function(v) db.alertMissingSeal = v end)
 
-    optWidgets.alExp = O.CreateCheck(panel, "Expiring Seal Warning", 0, -214,
+    optWidgets.alExp = O.CreateCheck(panel, "Expiring Seal Warning", 0, -234,
         function() return db.alertExpiringSeal end,
         function(v) db.alertExpiringSeal = v end)
 
-    optWidgets.alRF = O.CreateCheck(panel, "Missing Righteous Fury (Prot)", 220, -214,
+    optWidgets.alRF = O.CreateCheck(panel, "Missing Righteous Fury (Prot)", 220, -234,
         function() return db.alertMissingRF end,
         function(v) db.alertMissingRF = v end)
 
-    optWidgets.alBless = O.CreateCheck(panel, "Missing Self-Blessing (OOC)", 0, -238,
+    optWidgets.alBless = O.CreateCheck(panel, "Missing Self-Blessing (OOC)", 0, -258,
         function() return db.alertMissingBlessing end,
         function(v) db.alertMissingBlessing = v end)
 
-    optWidgets.alEcho = O.CreateCheck(panel, "3-Echo Swap Callout (Ret)", 220, -238,
+    optWidgets.alEcho = O.CreateCheck(panel, "3-Echo Swap Callout (Ret)", 220, -258,
         function() return db.alertEchoSwap end,
         function(v) db.alertEchoSwap = v end)
 
-    optWidgets.alHoly = O.CreateCheck(panel, "Vigil & Infusion Callouts (Holy)", 0, -262,
+    optWidgets.alHoly = O.CreateCheck(panel, "Vigil & Infusion Callouts (Holy)", 0, -282,
         function() return db.alertHolyProcs end,
         function(v) db.alertHolyProcs = v end)
 
-    optWidgets.expSlider = O.CreateSlider(panel, "Expiring Seal Threshold", 252, -262, 224, 3, 10, 1, "%d sec",
+    optWidgets.expSlider = O.CreateSlider(panel, "Expiring Seal Threshold", 252, -280, 224, 3, 10, 1, "%d sec",
         function() return db.expiringThreshold or 5 end,
         function(v) db.expiringThreshold = v end)
 
-    O.CreateSectionHeader(panel, "Button Defaults (Known Spells Only)", 0, -310, 500)
+    O.CreateSectionHeader(panel, "Button Defaults (Known Spells Only)", 0, -326, 500)
 
     local note = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    note:SetPoint("TOPLEFT", 0, -330)
+    note:SetPoint("TOPLEFT", 0, -344)
     note:SetText("Tip: Right-click any Seal, Aura, or Blessing medallion on the HUD out of combat to switch.")
 
-    optWidgets.prefSealBtn = O.CreateActionButton(panel, "Primary Seal", 0, -348, 232, 24, function()
+    optWidgets.prefSealBtn = O.CreateActionButton(panel, "Primary Seal", 0, -360, 232, 24, function()
         CyclePreference("preferredSeal", state.knownSeals)
     end)
-    optWidgets.twistSealBtn = O.CreateActionButton(panel, "Twist Seal", 246, -348, 232, 24, function()
+    optWidgets.twistSealBtn = O.CreateActionButton(panel, "Twist Seal", 246, -360, 232, 24, function()
         CyclePreference("twistSeal", state.knownSeals)
     end)
-    optWidgets.prefAuraBtn = O.CreateActionButton(panel, "Primary Aura", 0, -376, 232, 24, function()
+    optWidgets.prefAuraBtn = O.CreateActionButton(panel, "Primary Aura", 0, -388, 232, 24, function()
         CyclePreference("preferredAura", state.knownAuras)
     end)
-    optWidgets.prefBlessBtn = O.CreateActionButton(panel, "Self-Blessing", 246, -376, 232, 24, function()
+    optWidgets.prefBlessBtn = O.CreateActionButton(panel, "Self-Blessing", 246, -388, 232, 24, function()
         CyclePreference("preferredBlessing", state.knownBlessings)
     end)
 

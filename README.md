@@ -15,7 +15,7 @@ Built as a multi-class framework where each class gets its own tailored HUD aest
 - **Test / Preview Mode**: Simulate live combat arcs, Echo/Charge gems, procs, and alerts out of combat.
 
 ### Paladin Module (`Classes\Paladin.lua`)
-Cathedral Gold & Radiant Light aesthetic:
+Holy Yellow-Gold & Angel Wings aesthetic (`Media\Paladin\` — layered feathered wings, celestial halo crest, and sunburst cathedral rings):
 - **Left Curved Arc — Active Seal Timer**: Color-coded for *Righteousness, Command, Fury, Crusader, Justice, Light, Wisdom* with expiring pulse/sound warning and missing-seal combat alert.
 - **Right Curved Arc — Spec-Adaptive + Cast/Channel Bar**:
   - **Retribution**: Exact `PLAYER_SWING` melee swing timer with twist-window highlight, **3 Echo gems** for *Unsealed Wrath* (with 3-Echo swap callout), and *Vengeance* stacks.
@@ -25,7 +25,7 @@ Cathedral Gold & Radiant Light aesthetic:
 - **Interactive Medallions**: Primary Seal (+ Ret Twist Seal), spec-matched right cap, **Top-Center Buff & Aura Dock** (static status toggles — Aura, Self-Blessing, Spec Utility), and a bottom crescent of up to 7 known cooldown spells (unknown spells auto-hide).
 
 ### Warrior Module (`Classes\Warrior.lua`)
-Forged Bloodsteel & Molten Rage aesthetic:
+Blood-Red Molten Rage & Warcry Shockwaves aesthetic (`Media\Warrior\` — jagged spiked iron war-horns, spiked war-crown, riveted spiked rings, Battle Shout centerpiece, and expanding roar shockwaves on shouts/rages):
 - **Left Curved Arc — Live Rage Gauge (`0..100`)**: Crimson-to-molten gradient with pulsing `DUMP!` glow above your Rage threshold, inner **Shield Block** (Prot) / **Flurry** (Fury) gem sockets, and clickable **Heroic Strike / Cleave** cap medallion.
 - **Right Curved Arc — Exact `PLAYER_SWING` + Queue Highlight + Cast/Channel Bar**: Highlights **forge-orange** when *Heroic Strike* / *Cleave* is queued, includes an auto-shown concentric **Off-Hand Dual-Wield** swing arc, and doubles as a spell cast/channel bar.
 - **Top-Center Stance & Shout Dock**: Clickable *Battle* / *Defensive* / *Berserker* stance buttons, **Battle Shout** tracker/missing alert, and quick *Berserker Rage* / *Bloodrage* button.

@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.2.0 (2026-12-24)
+
+- **Distinct Bespoke Class Visuals — Paladin vs. Warrior**:
+  - **Paladin (`Media\Paladin\`)**: Reworked to a radiant **Holy Yellow-Gold & Angel Wings** identity with sculpted layered feathered wings flanking the arcs (subtle celestial breathing + bright white-gold flare on procs/casts), a top **Celestial Halo & Sunburst Crest**, gilded amber tracks, yellow-to-ivory arc gradients, and ornate **Sunburst Cathedral Rings** on every medallion. Toggleable via **Angelic Wings & Celestial Halo Art** in `/jjh` → **Paladin**.
+  - **Warrior (`Media\Warrior\`)**: Reworked to a fierce **Blood-Red Molten Rage & Warcry Shouts** identity with jagged **Forged Iron War-Horns** glowing with molten crimson fissures, a **Spiked Iron War-Crown**, **Riveted Spiked Iron Rings**, enlarged **Battle Shout** centerpiece button flanked by Stances and Rage generators, blood-red Rage & crimson swing arcs, and **expanding Warcry Shockwave Roar arcs** that blast outward whenever you cast *Battle Shout*, *Demoralizing Shout*, *Challenging Shout*, *Intimidating Shout*, *Bloodrage*, *Berserker Rage*, or *Death Wish* (and simmer at high Rage!). Toggleable via **Rage Horns & Warcry Shockwaves Art** in `/jjh` → **Warrior**.
+- **Custom Medallion Ring Textures**: Extended `SecureButtons:CreateMedallion` with an optional `ringTexture` parameter so every future class module can ship its own signature medallion frame.
+
 ## v1.1.0 (2026-12-24)
 
 - **New Class Module — Warrior (`Classes\Warrior.lua`)**: Added a bespoke **Forged Bloodsteel & Molten Rage** curved-arc HUD for Arms, Fury, and Protection Warriors in WoW Forever (`16001`), inspired by *Forever Warrior Hud*, *Ultimate Warrior*, *Max Warrior Suite*, *Warcry - Warrior HUD*, and *WeaponSwingTimer - Queuing*:

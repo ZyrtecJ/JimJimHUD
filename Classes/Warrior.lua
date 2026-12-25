@@ -12,19 +12,32 @@ HUD:RegisterClassModule("WARRIOR", W)
 W.classToken = "WARRIOR"
 W.icon = "Interface\\Icons\\Ability_Warrior_OffensiveStance"
 
--- Forged Bloodsteel & Molten Rage Theme
+-- Blood-Red Molten Rage, Spiked Iron & Warcry Shockwaves Theme
+local WAR_RING = HUD.MEDIA_PATH .. "Warrior\\WarriorRingFrame"
 local THEME = {
-    steel     = { 0.62, 0.66, 0.72 },
-    trimSteel = { 0.58, 0.62, 0.68, 0.65 },
-    obsidian  = { 0.06, 0.05, 0.06, 0.84 },
-    crimson   = { 0.86, 0.16, 0.16 },
-    molten    = { 0.98, 0.36, 0.14 },
-    forge     = { 1.00, 0.56, 0.14 },
-    forgeHot  = { 1.00, 0.92, 0.55 },
+    steel     = { 0.82, 0.16, 0.14 },
+    trimSteel = { 0.86, 0.14, 0.12, 0.78 },
+    obsidian  = { 0.08, 0.02, 0.02, 0.88 },
+    crimson   = { 0.72, 0.06, 0.06 },
+    bloodHot  = { 1.00, 0.16, 0.10 },
+    molten    = { 0.98, 0.36, 0.12 },
+    forge     = { 1.00, 0.46, 0.06 },
+    forgeHot  = { 1.00, 0.90, 0.42 },
+    swingHot  = { 1.00, 0.46, 0.34 },
     cobalt    = { 0.24, 0.62, 0.98 },
     bronze    = { 0.96, 0.68, 0.22 },
-    offhand   = { 0.68, 0.78, 0.88 },
-    procGold  = { 1.00, 0.84, 0.28 },
+    offhand   = { 0.82, 0.30, 0.26 },
+    procGold  = { 1.00, 0.80, 0.26 },
+}
+
+local WARCRY_SPELLS = {
+    ["Battle Shout"]       = { 1.00, 0.42, 0.12 },
+    ["Demoralizing Shout"] = { 0.95, 0.22, 0.16 },
+    ["Challenging Shout"]  = { 1.00, 0.26, 0.10 },
+    ["Intimidating Shout"] = { 0.96, 0.14, 0.22 },
+    ["Bloodrage"]          = { 0.94, 0.10, 0.10 },
+    ["Berserker Rage"]     = { 1.00, 0.18, 0.12 },
+    ["Death Wish"]         = { 1.00, 0.12, 0.08 },
 }
 
 -- =========================================================================
@@ -56,6 +69,7 @@ local CD_LISTS = {
 }
 
 local DEFAULT_CLASS_DB = {
+    showClassArt = true,
     showRageArc = true,
     showSwingArc = true,
     showOffhandArc = true,
@@ -109,9 +123,14 @@ local state = {
     shieldBlockMaxCharges = 1,
     flurryCharges = 0,
     hasFlurry = false,
-    -- Alert debounce
+    -- Alert & warcry shockwave state
     lastAlertKey = nil,
     lastSoundTime = 0,
+    roarStart = 0,
+    roarDuration = 1.25,
+    roarColor = { 1.00, 0.26, 0.12 },
+    roarPhase = 0,
+    lastTestRoar = -1,
     -- Dynamic known spell lists
     knownStances = {},
     knownDumps = {},
@@ -376,10 +395,21 @@ local function SyncPlayerCast(isChannel)
     end
 end
 
+local function TriggerWarcryPulse(r, g, b, duration)
+    state.roarStart = GetTime()
+    state.roarDuration = duration or 1.25
+    state.roarColor = { r or 1.0, g or 0.24, b or 0.12 }
+end
+
 local function OnPlayerSpellSucceeded(spellID)
     local name = C.GetSpellName(spellID) or C.knownByID[spellID]
     if not name then return end
     local now = GetTime()
+
+    local warcryCol = WARCRY_SPELLS[name]
+    if warcryCol then
+        TriggerWarcryPulse(warcryCol[1], warcryCol[2], warcryCol[3], 1.25)
+    end
 
     if name == "Battle Shout" then
         state.hasBattleShout = true
@@ -403,6 +433,34 @@ function W:Init(anchor)
 
     local radius = JimJimHUDDB.arcRadius or 155
 
+    -- 0. Spiked Iron War-Horns, Warcry Shockwaves & War-Crest Art Layer
+    local roarL = self.root:CreateTexture(nil, "BACKGROUND", nil, -6)
+    roarL:SetTexture(HUD.MEDIA_PATH .. "Warrior\\WarriorShockwaveLeft")
+    roarL:SetBlendMode("ADD")
+    roarL:SetAlpha(0)
+    self.roarLeft = roarL
+
+    local roarR = self.root:CreateTexture(nil, "BACKGROUND", nil, -6)
+    roarR:SetTexture(HUD.MEDIA_PATH .. "Warrior\\WarriorShockwaveRight")
+    roarR:SetBlendMode("ADD")
+    roarR:SetAlpha(0)
+    self.roarRight = roarR
+
+    local hornL = self.root:CreateTexture(nil, "BACKGROUND", nil, -4)
+    hornL:SetTexture(HUD.MEDIA_PATH .. "Warrior\\WarriorHornLeft")
+    hornL:SetAlpha(0.76)
+    self.hornLeft = hornL
+
+    local hornR = self.root:CreateTexture(nil, "BACKGROUND", nil, -4)
+    hornR:SetTexture(HUD.MEDIA_PATH .. "Warrior\\WarriorHornRight")
+    hornR:SetAlpha(0.76)
+    self.hornRight = hornR
+
+    local crestTop = self.root:CreateTexture(nil, "BACKGROUND", nil, -3)
+    crestTop:SetTexture(HUD.MEDIA_PATH .. "Warrior\\WarriorCrestTop")
+    crestTop:SetAlpha(0.84)
+    self.crestTop = crestTop
+
     -- 1. Left Primary Curved Arc: Live Rage Gauge (0..100)
     self.rageArc = AE:CreateCurvedArc(self.root, {
         name = "JJHWarRageArc",
@@ -414,7 +472,7 @@ function W:Init(anchor)
         segments = 64,
         fillDirection = "BOTTOM_TO_TOP",
         fillColor = THEME.crimson,
-        fillColorEnd = THEME.molten,
+        fillColorEnd = THEME.bloodHot,
         trackColor = THEME.obsidian,
         trimColor = THEME.trimSteel,
         showSpark = true,
@@ -433,7 +491,7 @@ function W:Init(anchor)
         segments = 64,
         fillDirection = "BOTTOM_TO_TOP",
         fillColor = THEME.steel,
-        fillColorEnd = { 0.88, 0.92, 0.96 },
+        fillColorEnd = THEME.swingHot,
         trackColor = THEME.obsidian,
         trimColor = THEME.trimSteel,
         showSpark = true,
@@ -473,24 +531,24 @@ function W:Init(anchor)
     -- 4. Interactive Clickable Medallions
     self.flyout = SB:CreatePickerFlyout("JJHWarFlyout")
 
-    -- Arc Caps
-    self.dumpBtn = SB:CreateMedallion(self.root, "JJHWarDumpBtn", 42, THEME.molten)
-    self.rightCapBtn = SB:CreateMedallion(self.root, "JJHWarRightCapBtn", 42, THEME.steel)
+    -- Arc Caps (Riveted Spiked Iron Rings)
+    self.dumpBtn = SB:CreateMedallion(self.root, "JJHWarDumpBtn", 42, THEME.bloodHot, WAR_RING)
+    self.rightCapBtn = SB:CreateMedallion(self.root, "JJHWarRightCapBtn", 42, THEME.steel, WAR_RING)
 
-    -- Top-Center Stance & Shout Status Dock
+    -- Top-Center Stance & Battle Shout Crown (Battle Shout is enlarged centerpiece!)
     self.stanceButtons = {}
     for i = 1, 3 do
-        local b = SB:CreateMedallion(self.root, "JJHWarStanceBtn" .. i, 32, THEME.steel)
+        local b = SB:CreateMedallion(self.root, "JJHWarStanceBtn" .. i, 30, THEME.steel, WAR_RING)
         b:Hide()
         self.stanceButtons[i] = b
     end
-    self.shoutBtn = SB:CreateMedallion(self.root, "JJHWarShoutBtn", 32, THEME.bronze)
-    self.rageGenBtn = SB:CreateMedallion(self.root, "JJHWarRageGenBtn", 32, THEME.crimson)
+    self.shoutBtn = SB:CreateMedallion(self.root, "JJHWarShoutBtn", 38, THEME.forge, WAR_RING)
+    self.rageGenBtn = SB:CreateMedallion(self.root, "JJHWarRageGenBtn", 32, THEME.bloodHot, WAR_RING)
 
     -- Reactive Proc Row (Overpower / Revenge / Execute / Victory Rush — combat-safe dim/pop!)
     self.reactiveButtons = {}
     for i = 1, 4 do
-        local b = SB:CreateMedallion(self.root, "JJHWarReactiveBtn" .. i, 34, THEME.procGold)
+        local b = SB:CreateMedallion(self.root, "JJHWarReactiveBtn" .. i, 34, THEME.procGold, WAR_RING)
         b:Hide()
         self.reactiveButtons[i] = b
     end
@@ -498,7 +556,7 @@ function W:Init(anchor)
     -- Bottom Curved Cooldown Crescent (up to 7 known spells)
     self.cdButtons = {}
     for i = 1, 7 do
-        local b = SB:CreateMedallion(self.root, "JJHWarCDBtn" .. i, 34, THEME.steel)
+        local b = SB:CreateMedallion(self.root, "JJHWarCDBtn" .. i, 34, THEME.steel, WAR_RING)
         b:Hide()
         self.cdButtons[i] = b
     end
@@ -595,6 +653,46 @@ function W:ApplyLayout()
     local db = GetDB()
     local R = JimJimHUDDB.arcRadius or 155
 
+    -- Position & scale spiked iron war-horns, war-crest & warcry shockwave layers
+    if self.hornLeft and self.hornRight and self.crestTop then
+        if db.showClassArt ~= false then
+            local sc = R / 155.0
+            local hw = 205 * sc
+            local hh = 410 * sc
+            local gap = R * 0.42
+            self.hornLeft:SetSize(hw, hh)
+            self.hornLeft:ClearAllPoints()
+            self.hornLeft:SetPoint("RIGHT", self.root, "CENTER", -gap, 4 * sc)
+            self.hornLeft:Show()
+
+            self.hornRight:SetSize(hw, hh)
+            self.hornRight:ClearAllPoints()
+            self.hornRight:SetPoint("LEFT", self.root, "CENTER", gap, 4 * sc)
+            self.hornRight:Show()
+
+            self.roarLeft:SetSize(220 * sc, 440 * sc)
+            self.roarLeft:ClearAllPoints()
+            self.roarLeft:SetPoint("RIGHT", self.root, "CENTER", -(R * 0.56), 4 * sc)
+            self.roarLeft:Show()
+
+            self.roarRight:SetSize(220 * sc, 440 * sc)
+            self.roarRight:ClearAllPoints()
+            self.roarRight:SetPoint("LEFT", self.root, "CENTER", (R * 0.56), 4 * sc)
+            self.roarRight:Show()
+
+            self.crestTop:SetSize(228 * sc, 114 * sc)
+            self.crestTop:ClearAllPoints()
+            self.crestTop:SetPoint("TOP", self.root, "TOP", 0, 14)
+            self.crestTop:Show()
+        else
+            self.hornLeft:Hide()
+            self.hornRight:Hide()
+            self.roarLeft:Hide()
+            self.roarRight:Hide()
+            self.crestTop:Hide()
+        end
+    end
+
     if db.showRageArc then
         self.rageArc:Show()
         self.rageArc:SetGeometry(R, 18)
@@ -644,32 +742,34 @@ function W:ApplyLayout()
     self.rightCapBtn:SetPoint("CENTER", self.root, "CENTER", (R + 2) * math.cos(topR), (R + 2) * math.sin(topR) + 12)
     if db.showSwingArc then self.rightCapBtn:Show() else self.rightCapBtn:Hide() end
 
-    -- Top-Center Stance & Shout Status Dock
-    local dockItems = {}
+    -- Top-Center Stance & Battle Shout Crown (Battle Shout centerpiece flanked by Stances + Rage Gen!)
     if db.showStanceDock ~= false then
-        for i = 1, 3 do
-            if i <= #state.knownStances then
-                table.insert(dockItems, self.stanceButtons[i])
-            else
-                self.stanceButtons[i]:Hide()
-            end
-        end
         if state.battleShout then
-            table.insert(dockItems, self.shoutBtn)
+            self.shoutBtn:ClearAllPoints()
+            self.shoutBtn:SetPoint("TOP", self.root, "TOP", 0, -21)
+            self.shoutBtn:Show()
         else
             self.shoutBtn:Hide()
         end
+
+        local stanceCount = #state.knownStances
+        for i = 1, 3 do
+            local sbBtn = self.stanceButtons[i]
+            if i <= stanceCount then
+                sbBtn:ClearAllPoints()
+                sbBtn:SetPoint("TOP", self.root, "TOP", -42 - ((stanceCount - i) * 34), -25)
+                sbBtn:Show()
+            else
+                sbBtn:Hide()
+            end
+        end
+
         if state.rageGenSpell then
-            table.insert(dockItems, self.rageGenBtn)
+            self.rageGenBtn:ClearAllPoints()
+            self.rageGenBtn:SetPoint("TOP", self.root, "TOP", 42, -25)
+            self.rageGenBtn:Show()
         else
             self.rageGenBtn:Hide()
-        end
-        local spacing = 36
-        local startX = -((#dockItems - 1) * spacing) * 0.5
-        for idx, b in ipairs(dockItems) do
-            b:ClearAllPoints()
-            b:SetPoint("TOP", self.root, "TOP", startX + (idx - 1) * spacing, -24)
-            b:Show()
         end
     else
         for i = 1, 3 do self.stanceButtons[i]:Hide() end
@@ -987,7 +1087,7 @@ function W:OnUpdate(elapsed)
                     self.swingArc.labelText:SetText(state.queuedSpell == "Cleave" and "CLEAVE" or "HS QUEUED")
                     self.rightCapBtn:SetPulse(true, THEME.forge[1], THEME.forge[2], THEME.forge[3])
                 else
-                    self.swingArc:SetColor(THEME.steel[1], THEME.steel[2], THEME.steel[3], 0.90, 0.93, 0.97)
+                    self.swingArc:SetColor(THEME.steel[1], THEME.steel[2], THEME.steel[3], THEME.swingHot[1], THEME.swingHot[2], THEME.swingHot[3])
                     self.swingArc:SetPulse(false)
                     self.swingArc.labelText:SetText("SWING")
                     self.rightCapBtn:SetPulse(false)
@@ -1130,6 +1230,58 @@ function W:OnUpdate(elapsed)
         end
     end
 
+    -- Dynamic Rage Horn glow & expanding Warcry Shockwave shout animation
+    if db.showClassArt ~= false and self.hornLeft and self.hornRight and self.roarLeft and self.roarRight then
+        local R = JimJimHUDDB.arcRadius or 155
+        local sc = R / 155.0
+        state.roarPhase = (state.roarPhase or 0) + elapsed * 4.5
+        local rHeat = 0.52 + 0.48 * ragePct
+        local hornAlpha = (HUD.inCombat and 0.80 or 0.56) + 0.16 * ragePct
+        self.hornLeft:SetVertexColor(1.0, 0.82 - 0.18 * ragePct, 0.82 - 0.22 * ragePct)
+        self.hornRight:SetVertexColor(1.0, 0.82 - 0.18 * ragePct, 0.82 - 0.22 * ragePct)
+        self.hornLeft:SetAlpha(math.min(1.0, hornAlpha))
+        self.hornRight:SetAlpha(math.min(1.0, hornAlpha))
+        self.crestTop:SetAlpha(HUD.inCombat and 0.95 or 0.72)
+
+        local roarElapsed = now - (state.roarStart or 0)
+        if state.roarStart > 0 and roarElapsed >= 0 and roarElapsed < (state.roarDuration or 1.25) then
+            local p = roarElapsed / (state.roarDuration or 1.25)
+            local expand = 1.0 + 0.24 * p
+            local drift = 16 * p * sc
+            local a = (1.0 - p) * 0.92
+            local rc = state.roarColor
+            self.roarLeft:SetSize(220 * sc * expand, 440 * sc * expand)
+            self.roarLeft:ClearAllPoints()
+            self.roarLeft:SetPoint("RIGHT", self.root, "CENTER", -(R * 0.56) - drift, 4 * sc)
+            self.roarLeft:SetVertexColor(rc[1], rc[2], rc[3])
+            self.roarLeft:SetAlpha(a)
+
+            self.roarRight:SetSize(220 * sc * expand, 440 * sc * expand)
+            self.roarRight:ClearAllPoints()
+            self.roarRight:SetPoint("LEFT", self.root, "CENTER", (R * 0.56) + drift, 4 * sc)
+            self.roarRight:SetVertexColor(rc[1], rc[2], rc[3])
+            self.roarRight:SetAlpha(a)
+        elseif HUD.inCombat and state.rage >= rageThreshold then
+            -- Simmering blood-red warcry pulse at high Rage!
+            local w = 0.5 + 0.5 * math.sin(state.roarPhase)
+            local a = (0.16 + 0.34 * w) * rHeat
+            self.roarLeft:SetSize(220 * sc, 440 * sc)
+            self.roarLeft:ClearAllPoints()
+            self.roarLeft:SetPoint("RIGHT", self.root, "CENTER", -(R * 0.56), 4 * sc)
+            self.roarLeft:SetVertexColor(1.0, 0.22, 0.12)
+            self.roarLeft:SetAlpha(a)
+
+            self.roarRight:SetSize(220 * sc, 440 * sc)
+            self.roarRight:ClearAllPoints()
+            self.roarRight:SetPoint("LEFT", self.root, "CENTER", (R * 0.56), 4 * sc)
+            self.roarRight:SetVertexColor(1.0, 0.22, 0.12)
+            self.roarRight:SetAlpha(a)
+        else
+            self.roarLeft:SetAlpha(0)
+            self.roarRight:SetAlpha(0)
+        end
+    end
+
     self.dumpBtn:UpdateAnimation(elapsed)
     self.rightCapBtn:UpdateAnimation(elapsed)
     self.shoutBtn:UpdateAnimation(elapsed)
@@ -1169,7 +1321,7 @@ function W:UpdateTestMode(t, elapsed)
             self.swingArc:SetPulse(true, THEME.forge[1], THEME.forge[2], THEME.forge[3], 0.72)
             self.swingArc.labelText:SetText("HS QUEUED")
         else
-            self.swingArc:SetColor(THEME.steel[1], THEME.steel[2], THEME.steel[3], 0.90, 0.93, 0.97)
+            self.swingArc:SetColor(THEME.steel[1], THEME.steel[2], THEME.steel[3], THEME.swingHot[1], THEME.swingHot[2], THEME.swingHot[3])
             self.swingArc:SetPulse(false)
             self.swingArc.labelText:SetText("SWING")
         end
@@ -1195,6 +1347,35 @@ function W:UpdateTestMode(t, elapsed)
         SetAlert(self, "test_fury", "EXECUTE READY!  (Preview)", THEME.crimson[1], THEME.crimson[2], THEME.crimson[3], false)
     else
         SetAlert(self, "test_arms", "OVERPOWER READY!  (Preview)", THEME.bronze[1], THEME.bronze[2], THEME.bronze[3], false)
+    end
+
+    -- Fire a roaring Warcry shockwave pulse every 3.5s in Test Mode!
+    if db.showClassArt ~= false and self.roarLeft and self.roarRight then
+        local R = JimJimHUDDB.arcRadius or 155
+        local sc = R / 155.0
+        local p = (t % 3.5) / 1.35
+        if p <= 1.0 then
+            local expand = 1.0 + 0.24 * p
+            local drift = 16 * p * sc
+            local a = (1.0 - p) * 0.92
+            self.roarLeft:SetSize(220 * sc * expand, 440 * sc * expand)
+            self.roarLeft:ClearAllPoints()
+            self.roarLeft:SetPoint("RIGHT", self.root, "CENTER", -(R * 0.56) - drift, 4 * sc)
+            self.roarLeft:SetVertexColor(1.0, 0.26, 0.12)
+            self.roarLeft:SetAlpha(a)
+
+            self.roarRight:SetSize(220 * sc * expand, 440 * sc * expand)
+            self.roarRight:ClearAllPoints()
+            self.roarRight:SetPoint("LEFT", self.root, "CENTER", (R * 0.56) + drift, 4 * sc)
+            self.roarRight:SetVertexColor(1.0, 0.26, 0.12)
+            self.roarRight:SetAlpha(a)
+        else
+            self.roarLeft:SetAlpha(0)
+            self.roarRight:SetAlpha(0)
+        end
+        self.hornLeft:SetAlpha(0.88)
+        self.hornRight:SetAlpha(0.88)
+        self.crestTop:SetAlpha(0.95)
     end
 
     self.shoutBtn:SetDesaturated(false, 1.0)
@@ -1261,6 +1442,10 @@ function W:BuildOptionsPanel(panel, O)
     optWidgets.showCD = O.CreateCheck(panel, "Bottom Cooldown Crescent", 0, -160,
         function() return db.showCooldownRow ~= false end,
         function(v) db.showCooldownRow = v; W:ApplyLayout() end)
+
+    optWidgets.showClassArt = O.CreateCheck(panel, "Rage Horns & Warcry Shockwaves Art", 240, -160,
+        function() return db.showClassArt ~= false end,
+        function(v) db.showClassArt = v; W:ApplyLayout() end)
 
     O.CreateSectionHeader(panel, "Alerts & Thresholds", 0, -196, 500)
 

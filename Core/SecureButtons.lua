@@ -65,7 +65,8 @@ local function ConfigureClickRegistration(btn)
 end
 
 -- Create a sleek circular clickable medallion with bevel ring, icon mask, glow, cooldown swipe, badge, and label
-function SB:CreateMedallion(parent, name, size, ringColor)
+-- Optional ringTexture lets each class supply its own ornate bezel (e.g. Paladin sunburst, Warrior spiked iron)
+function SB:CreateMedallion(parent, name, size, ringColor, ringTexture)
     size = size or 38
     ringColor = ringColor or { 0.92, 0.76, 0.34 }
 
@@ -123,9 +124,10 @@ function SB:CreateMedallion(parent, name, size, ringColor)
 
     -- Metallic circular frame ring tinted to class theme color
     local ring = btn:CreateTexture(nil, "OVERLAY", nil, 2)
-    ring:SetTexture(HUD.MEDIA_PATH .. "RingFrame")
+    ring:SetTexture(ringTexture or (HUD.MEDIA_PATH .. "RingFrame"))
     ring:SetPoint("CENTER")
-    ring:SetSize(size * 1.06, size * 1.06)
+    local ringScale = ringTexture and 1.18 or 1.06
+    ring:SetSize(size * ringScale, size * ringScale)
     ring:SetVertexColor(ringColor[1], ringColor[2], ringColor[3], 1.0)
     btn.ring = ring
     btn.defaultRingColor = { ringColor[1], ringColor[2], ringColor[3] }

@@ -3,7 +3,7 @@ local ADDON_NAME, HUD = ...
 local C = HUD.Compat
 local SD = HUD.SpecDetector
 
-HUD.version = "1.1.0"
+HUD.version = "1.2.0"
 HUD.classModules = {}
 HUD.activeModule = nil
 HUD.testMode = false
