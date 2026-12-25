@@ -593,3 +593,482 @@ function AE:CreateCurvedArc(parent, config)
     arc:SetValue(0)
     return arc
 end
+
+-- =========================================================================
+-- v2.0 Sleek Luminous Energy Ribbon Arcs & 10-Color Customization Palette
+-- =========================================================================
+AE.COLOR_PALETTE = {
+    { id = "gold",   name = "Gold",       r = 1.00, g = 0.82, b = 0.24 },
+    { id = "orange", name = "Orange",     r = 1.00, g = 0.50, b = 0.14 },
+    { id = "red",    name = "Red",        r = 0.96, g = 0.26, b = 0.22 },
+    { id = "pink",   name = "Pink",       r = 0.96, g = 0.42, b = 0.72 },
+    { id = "purple", name = "Purple",     r = 0.68, g = 0.36, b = 0.98 },
+    { id = "blue",   name = "Blue",       r = 0.26, g = 0.58, b = 1.00 },
+    { id = "cyan",   name = "Light Blue", r = 0.38, g = 0.84, b = 1.00 },
+    { id = "teal",   name = "Teal",       r = 0.18, g = 0.86, b = 0.68 },
+    { id = "green",  name = "Green",      r = 0.30, g = 0.88, b = 0.38 },
+    { id = "white",  name = "White",      r = 0.96, g = 0.97, b = 1.00 },
+}
+
+function AE.ResolveColor(choiceId, defaultRGB)
+    if choiceId and choiceId ~= "default" then
+        for _, entry in ipairs(AE.COLOR_PALETTE) do
+            if entry.id == choiceId then
+                return entry.r, entry.g, entry.b, entry.name
+            end
+        end
+    end
+    defaultRGB = defaultRGB or { 1.00, 0.82, 0.24 }
+    return defaultRGB[1], defaultRGB[2], defaultRGB[3], "Default"
+end
+
+-- Create a sleek, razor-thin glowing ribbon arc (PaladinSealHUD style) with:
+--  * LEFT / RIGHT / TOP placement + optional ringOffset for concentric dual arcs
+--  * Comet-head additive spark tracking the draining tip
+--  * Framed square icon with configurable countdown mode (OFF/ABOVE/INSIDE/CLOCK/CLOCK_ABOVE/CLOCK_INSIDE)
+--  * Optional square pip row under the icon (Unsealed Wrath echoes / Holy Shield charges)
+--  * Independent Edit Mode drag container
+function AE:CreateSleekArc(parent, config)
+    config = config or {}
+    local numSegs = config.segments or 68
+    local baseRadius = config.radius or 148
+    local baseThick = config.thickness or 15
+
+    local frame = CreateFrame("Frame", config.name, parent)
+    frame:SetSize(220, 260)
+    frame:SetPoint("CENTER", parent, "CENTER", 0, 0)
+    frame:SetClampedToScreen(true)
+
+    -- Inner canvas centered on character origin (shifts smoothly when dragged independently!)
+    frame.position = config.position or "LEFT"
+    frame.ringOffset = config.ringOffset or 0
+    frame.baseRadius = baseRadius
+    frame.baseThick = baseThick
+    frame.arcScale = 1.0
+    frame.iconScale = 1.0
+    frame.numScale = 1.0
+    frame.alphaMult = 1.0
+    frame.numSegs = numSegs
+    frame.value = 0
+    frame.color = config.color or { 1.00, 0.82, 0.24 }
+    frame.showArc = true
+    frame.showIcon = true
+    frame.showNumber = true
+    frame.countdownMode = "CLOCK_ABOVE"
+    frame.lowFlash = false
+    frame.flashPhase = 0
+    frame.customOffsetX = 0
+    frame.customOffsetY = 0
+    frame.spanDeg = 88
+    frame.startDeg = 224
+    frame.endDeg = 136
+
+    -- Faint dark backing ribbon + luminous fill ribbon segments
+    frame.trackSegs = {}
+    frame.fillSegs = {}
+    for i = 1, numSegs do
+        local tr = frame:CreateTexture(nil, "BACKGROUND", nil, 0)
+        tr:SetTexture(HUD.MEDIA_PATH .. "SleekArcSeg")
+        tr:SetVertexColor(0.06, 0.06, 0.08, 0.36)
+        frame.trackSegs[i] = tr
+
+        local fl = frame:CreateTexture(nil, "ARTWORK", nil, 1)
+        fl:SetTexture(HUD.MEDIA_PATH .. "SleekArcSeg")
+        fl:SetBlendMode("ADD")
+        fl:SetAlpha(0)
+        frame.fillSegs[i] = fl
+    end
+
+    -- Blazing 4-point comet tip flare
+    local spark = frame:CreateTexture(nil, "OVERLAY", nil, 4)
+    spark:SetTexture(HUD.MEDIA_PATH .. "SleekSpark")
+    spark:SetBlendMode("ADD")
+    spark:SetAlpha(0)
+    frame.spark = spark
+
+    -- Sleek framed square spell icon (display-only!)
+    local iconFrame = CreateFrame("Frame", nil, frame)
+    iconFrame:SetSize(38, 38)
+    iconFrame:SetFrameLevel(frame:GetFrameLevel() + 4)
+
+    local iconBg = iconFrame:CreateTexture(nil, "BACKGROUND", nil, -1)
+    iconBg:SetAllPoints()
+    iconBg:SetColorTexture(0.04, 0.04, 0.06, 0.92)
+
+    local iconTex = iconFrame:CreateTexture(nil, "ARTWORK", nil, 0)
+    iconTex:SetPoint("TOPLEFT", 2, -2)
+    iconTex:SetPoint("BOTTOMRIGHT", -2, 2)
+    iconTex:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    iconFrame.icon = iconTex
+
+    -- Crisp 1px tinted border around square icon
+    local bTop = iconFrame:CreateTexture(nil, "OVERLAY", nil, 1)
+    bTop:SetPoint("TOPLEFT"); bTop:SetPoint("TOPRIGHT"); bTop:SetHeight(1.5)
+    local bBot = iconFrame:CreateTexture(nil, "OVERLAY", nil, 1)
+    bBot:SetPoint("BOTTOMLEFT"); bBot:SetPoint("BOTTOMRIGHT"); bBot:SetHeight(1.5)
+    local bLeft = iconFrame:CreateTexture(nil, "OVERLAY", nil, 1)
+    bLeft:SetPoint("TOPLEFT"); bLeft:SetPoint("BOTTOMLEFT"); bLeft:SetWidth(1.5)
+    local bRight = iconFrame:CreateTexture(nil, "OVERLAY", nil, 1)
+    bRight:SetPoint("TOPRIGHT"); bRight:SetPoint("BOTTOMRIGHT"); bRight:SetWidth(1.5)
+    iconFrame.borders = { bTop, bBot, bLeft, bRight }
+
+    -- Native Cooldown clock swipe overlay
+    local cd = CreateFrame("Cooldown", nil, iconFrame, "CooldownFrameTemplate")
+    cd:SetPoint("TOPLEFT", 2, -2)
+    cd:SetPoint("BOTTOMRIGHT", -2, 2)
+    cd:SetDrawEdge(true)
+    cd:SetDrawBling(false)
+    cd:SetSwipeColor(0, 0, 0, 0.68)
+    cd:SetHideCountdownNumbers(true)
+    iconFrame.cooldown = cd
+
+    -- Soft glow behind icon for low-time flash
+    local iGlow = iconFrame:CreateTexture(nil, "BACKGROUND", nil, -2)
+    iGlow:SetTexture(HUD.MEDIA_PATH .. "RingGlow")
+    iGlow:SetBlendMode("ADD")
+    iGlow:SetPoint("CENTER")
+    iGlow:SetSize(72, 72)
+    iGlow:SetAlpha(0)
+    iconFrame.glow = iGlow
+
+    -- Countdown text (ABOVE or INSIDE icon)
+    local numText = iconFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
+    numText:SetShadowOffset(1, -1)
+    numText:SetShadowColor(0, 0, 0, 0.96)
+    numText:SetTextColor(1, 1, 1, 1)
+    iconFrame.numText = numText
+
+    frame.iconFrame = iconFrame
+
+    -- Optional extra status line below icon (e.g., Echo timer)
+    local subText = iconFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    subText:SetPoint("TOP", iconFrame, "BOTTOM", 0, -14)
+    subText:SetTextColor(0.56, 0.86, 1.0, 1)
+    subText:SetText("")
+    frame.subText = subText
+
+    -- Square pip row under the icon
+    frame.pips = nil
+
+    local function UpdateBorderColor(r, g, b, a)
+        for _, tx in ipairs(iconFrame.borders) do
+            tx:SetColorTexture(r, g, b, a or 0.92)
+        end
+    end
+    UpdateBorderColor(frame.color[1], frame.color[2], frame.color[3], 0.90)
+
+    local function AngleForT(t)
+        local deg = Lerp(frame.startDeg, frame.endDeg, t)
+        return math.rad(deg), deg
+    end
+
+    local function TaperForT(t)
+        local s = math.sin(math.max(0, math.min(1, t)) * math.pi)
+        return 0.36 + 0.64 * math.pow(s, 0.55)
+    end
+
+    function frame:GetTipPoint(which)
+        local t = (which == "BOTTOM") and 0.0 or 1.0
+        local rad = AngleForT(t)
+        local R = (self.baseRadius + self.ringOffset) * self.arcScale
+        return self.arcCX + R * math.cos(rad), self.arcCY + R * math.sin(rad)
+    end
+
+    function frame:UpdateGeometry()
+        local pos = self.position or "LEFT"
+        local R = (self.baseRadius + self.ringOffset) * self.arcScale
+        local th = self.baseThick * self.arcScale
+
+        -- Arc center offset inside this bounded frame so the visible ribbon stays neatly framed
+        if pos == "LEFT" then
+            self.startDeg = 224
+            self.endDeg = 136
+            self.arcCX = R * 0.55
+            self.arcCY = 0
+            self:SetSize(math.max(96, R * 0.82), math.max(180, R * 1.65))
+        elseif pos == "RIGHT" then
+            self.startDeg = -44
+            self.endDeg = 44
+            self.arcCX = -R * 0.55
+            self.arcCY = 0
+            self:SetSize(math.max(96, R * 0.82), math.max(180, R * 1.65))
+        else -- "TOP"
+            self.startDeg = 132
+            self.endDeg = 48
+            self.arcCX = 0
+            self.arcCY = -R * 0.58
+            self:SetSize(math.max(180, R * 1.65), math.max(96, R * 0.78))
+        end
+
+        local spanRad = math.abs(math.rad(self.endDeg - self.startDeg))
+        local segLen = (R * spanRad / self.numSegs) * 2.75
+
+        for i = 1, self.numSegs do
+            local t = (i - 1) / (self.numSegs - 1)
+            local rad = AngleForT(t)
+            local taper = TaperForT(t)
+            local w = math.max(4, th * taper)
+            local px = self.arcCX + R * math.cos(rad)
+            local py = self.arcCY + R * math.sin(rad)
+
+            local tr = self.trackSegs[i]
+            tr:SetSize(w * 0.92, segLen)
+            tr:ClearAllPoints()
+            tr:SetPoint("CENTER", self, "CENTER", px, py)
+            tr:SetRotation(rad)
+            tr:SetShown(self.showArc)
+
+            local fl = self.fillSegs[i]
+            fl:SetSize(w * 1.15, segLen)
+            fl:ClearAllPoints()
+            fl:SetPoint("CENTER", self, "CENTER", px, py)
+            fl:SetRotation(rad)
+            fl:SetShown(self.showArc)
+        end
+
+        local spSize = math.max(26, th * 2.65)
+        self.spark:SetSize(spSize, spSize)
+
+        -- Position icon tucked elegantly beside the arc center
+        local iSize = math.floor(38 * self.iconScale + 0.5)
+        self.iconFrame:SetSize(iSize, iSize)
+        self.iconFrame.glow:SetSize(iSize * 1.95, iSize * 1.95)
+        self.iconFrame:ClearAllPoints()
+        if pos == "LEFT" then
+            self.iconFrame:SetPoint("CENTER", self, "CENTER", self.arcCX - R + (iSize * 0.88), self.arcCY)
+        elseif pos == "RIGHT" then
+            self.iconFrame:SetPoint("CENTER", self, "CENTER", self.arcCX + R - (iSize * 0.88), self.arcCY)
+        else
+            self.iconFrame:SetPoint("CENTER", self, "CENTER", self.arcCX, self.arcCY + R - (iSize * 0.82))
+        end
+
+        self:ApplyCountdownLayout()
+        if self.pips then
+            self:LayoutSquarePips()
+        end
+        self:SetValue(self.value)
+    end
+
+    function frame:ApplyDefaultAnchor(parentFrame)
+        local pos = self.position or "LEFT"
+        local R = (self.baseRadius + self.ringOffset) * self.arcScale
+        self:ClearAllPoints()
+        if pos == "LEFT" then
+            self:SetPoint("CENTER", parentFrame, "CENTER", -R * 0.55 + self.customOffsetX, self.customOffsetY)
+        elseif pos == "RIGHT" then
+            self:SetPoint("CENTER", parentFrame, "CENTER", R * 0.55 + self.customOffsetX, self.customOffsetY)
+        else
+            self:SetPoint("CENTER", parentFrame, "CENTER", self.customOffsetX, R * 0.58 + self.customOffsetY)
+        end
+    end
+
+    function frame:SetPosition(pos, ringOffset)
+        self.position = pos or self.position
+        self.ringOffset = ringOffset or 0
+        self:UpdateGeometry()
+    end
+
+    function frame:SetPartsShown(showArc, showIcon, showNumber)
+        self.showArc = (showArc ~= false)
+        self.showIcon = (showIcon ~= false)
+        self.showNumber = (showNumber ~= false)
+        for i = 1, self.numSegs do
+            self.trackSegs[i]:SetShown(self.showArc)
+            self.fillSegs[i]:SetShown(self.showArc)
+        end
+        if not self.showArc then self.spark:SetAlpha(0) end
+        self.iconFrame:SetShown(self.showIcon)
+        self:ApplyCountdownLayout()
+    end
+
+    function frame:ApplyCountdownLayout()
+        local mode = self.countdownMode or "CLOCK_ABOVE"
+        local showClock = (mode == "CLOCK" or mode == "CLOCK_ABOVE" or mode == "CLOCK_INSIDE")
+        local showPos = "NONE"
+        if self.showNumber then
+            if mode == "ABOVE" or mode == "CLOCK_ABOVE" then showPos = "ABOVE"
+            elseif mode == "INSIDE" or mode == "CLOCK_INSIDE" then showPos = "INSIDE"
+            end
+        end
+        self.iconFrame.cooldown:SetShown(showClock and self.showIcon)
+        local fontObj = self.iconFrame.numText:GetFont()
+        local fSize = math.max(10, math.floor((showPos == "INSIDE" and 18 or 16) * self.numScale + 0.5))
+        if fontObj then
+            self.iconFrame.numText:SetFont(fontObj, fSize, "OUTLINE")
+        end
+        self.iconFrame.numText:ClearAllPoints()
+        if showPos == "ABOVE" then
+            self.iconFrame.numText:SetPoint("BOTTOM", self.iconFrame, "TOP", 0, 3)
+            self.iconFrame.numText:Show()
+        elseif showPos == "INSIDE" then
+            self.iconFrame.numText:SetPoint("CENTER", self.iconFrame, "CENTER", 0, 0)
+            self.iconFrame.numText:Show()
+        else
+            self.iconFrame.numText:Hide()
+        end
+    end
+
+    function frame:SetCountdownMode(mode)
+        self.countdownMode = mode or "CLOCK_ABOVE"
+        self:ApplyCountdownLayout()
+    end
+
+    function frame:SetSizes(arcScale, iconScale, numScale)
+        self.arcScale = arcScale or self.arcScale
+        self.iconScale = iconScale or self.iconScale
+        self.numScale = numScale or self.numScale
+        self:UpdateGeometry()
+    end
+
+    function frame:SetColor(r, g, b)
+        self.color = { r, g, b }
+        UpdateBorderColor(r, g, b, 0.90)
+        self:SetValue(self.value)
+    end
+
+    function frame:SetValue(pct)
+        pct = Clamp01(pct)
+        self.value = pct
+        local fc = self.color
+        local exact = pct * self.numSegs
+        local full = math.floor(exact)
+        local frac = exact - full
+        for i = 1, self.numSegs do
+            local fl = self.fillSegs[i]
+            if self.showArc and i <= full then
+                fl:SetVertexColor(fc[1], fc[2], fc[3], 1)
+                fl:SetAlpha(0.72 * self.alphaMult)
+            elseif self.showArc and i == full + 1 and frac > 0.03 then
+                fl:SetVertexColor(fc[1], fc[2], fc[3], 1)
+                fl:SetAlpha(frac * 0.72 * self.alphaMult)
+            else
+                fl:SetAlpha(0)
+            end
+        end
+        if self.showArc and pct > 0.02 and pct < 0.995 then
+            local R = (self.baseRadius + self.ringOffset) * self.arcScale
+            local rad = AngleForT(pct)
+            self.spark:ClearAllPoints()
+            self.spark:SetPoint("CENTER", self, "CENTER", self.arcCX + R * math.cos(rad), self.arcCY + R * math.sin(rad))
+            self.spark:SetVertexColor(math.min(1, fc[1] + 0.35), math.min(1, fc[2] + 0.35), math.min(1, fc[3] + 0.35), 1)
+            self.spark:SetAlpha(0.95 * self.alphaMult)
+        else
+            self.spark:SetAlpha(0)
+        end
+    end
+
+    function frame:SetIcon(tex)
+        if tex then
+            self.iconFrame.icon:SetTexture(tex)
+            self.iconFrame.icon:Show()
+        end
+    end
+
+    function frame:SetNumberText(txt)
+        self.iconFrame.numText:SetText(txt or "")
+    end
+
+    function frame:SetClock(startTime, duration, durationObj)
+        local cd = self.iconFrame.cooldown
+        if durationObj and cd.SetCooldownFromDurationObject then
+            local ok = pcall(cd.SetCooldownFromDurationObject, cd, durationObj)
+            if ok then return end
+        end
+        if startTime and duration and duration > 0 then
+            cd:SetCooldown(startTime, duration)
+        else
+            cd:Clear()
+        end
+    end
+
+    function frame:SetLowTimeFlash(active)
+        self.lowFlash = active and true or false
+        if not self.lowFlash then
+            self.iconFrame.glow:SetAlpha(0)
+        end
+    end
+
+    function frame:SetAlphaMult(a)
+        self.alphaMult = a or 1.0
+        self:SetAlpha(self.alphaMult)
+    end
+
+    function frame:UpdateAnimation(elapsed)
+        if self.lowFlash then
+            self.flashPhase = self.flashPhase + elapsed * 7.5
+            local w = 0.5 + 0.5 * math.sin(self.flashPhase)
+            self.iconFrame.glow:SetVertexColor(self.color[1], self.color[2], self.color[3])
+            self.iconFrame.glow:SetAlpha(0.28 + 0.68 * w)
+        end
+    end
+
+    -- Crisp square pip row under the icon (Unsealed Wrath Echoes / Holy Shield Charges)
+    function frame:CreateSquarePips(maxCount, pipSize)
+        if self.pips then
+            for _, p in ipairs(self.pips.items) do p.bg:Hide() end
+        end
+        local holder = { maxCount = maxCount, pipSize = pipSize or 9, gap = 3, shown = true, items = {} }
+        for i = 1, maxCount do
+            local bg = CreateFrame("Frame", nil, self.iconFrame)
+            bg:SetSize(holder.pipSize, holder.pipSize)
+            local dark = bg:CreateTexture(nil, "BACKGROUND")
+            dark:SetAllPoints()
+            dark:SetColorTexture(0.05, 0.05, 0.07, 0.90)
+            local border = bg:CreateTexture(nil, "BORDER")
+            border:SetPoint("TOPLEFT", -1, 1)
+            border:SetPoint("BOTTOMRIGHT", 1, -1)
+            border:SetColorTexture(0.32, 0.30, 0.28, 0.85)
+            local fill = bg:CreateTexture(nil, "ARTWORK")
+            fill:SetPoint("TOPLEFT", 1, -1)
+            fill:SetPoint("BOTTOMRIGHT", -1, 1)
+            fill:SetColorTexture(1, 0.82, 0.24, 1)
+            fill:Hide()
+            holder.items[i] = { bg = bg, border = border, fill = fill }
+        end
+        self.pips = holder
+        self:LayoutSquarePips()
+        return holder
+    end
+
+    function frame:LayoutSquarePips()
+        if not self.pips then return end
+        local n = self.pips.maxCount
+        local ps = math.max(7, math.floor(self.pips.pipSize * self.iconScale + 0.5))
+        local gap = self.pips.gap
+        local totalW = n * ps + (n - 1) * gap
+        local startX = -totalW * 0.5 + ps * 0.5
+        for i = 1, n do
+            local it = self.pips.items[i]
+            it.bg:SetSize(ps, ps)
+            it.bg:ClearAllPoints()
+            it.bg:SetPoint("TOP", self.iconFrame, "BOTTOM", startX + (i - 1) * (ps + gap), -4)
+        end
+    end
+
+    function frame:SetSquarePipsShown(shown)
+        if not self.pips then return end
+        self.pips.shown = shown and true or false
+        for _, it in ipairs(self.pips.items) do
+            it.bg:SetShown(self.pips.shown)
+        end
+    end
+
+    function frame:SetSquarePipsState(filledCount, r, g, b)
+        if not self.pips then return end
+        r, g, b = r or self.color[1], g or self.color[2], b or self.color[3]
+        for i, it in ipairs(self.pips.items) do
+            if i <= filledCount then
+                it.fill:SetColorTexture(r, g, b, 1)
+                it.fill:Show()
+                it.border:SetColorTexture(math.min(1, r + 0.2), math.min(1, g + 0.2), math.min(1, b + 0.2), 0.95)
+            else
+                it.fill:Hide()
+                it.border:SetColorTexture(0.32, 0.30, 0.28, 0.85)
+            end
+        end
+    end
+
+    frame:UpdateGeometry()
+    frame:SetValue(0)
+    return frame
+end

@@ -1,5 +1,32 @@
 # Changelog
 
+## v2.0.0 (2026-12-25)
+
+Major architecture & visual overhaul delivering a **sleek luminous ribbon HUD engine**, **real in-combat Cooldown Manager buff tracking**, **per-element Snap-to-Grid Edit Mode**, a **modern resizable Sidebar Settings window with 8 themes & live search**, a **standalone 10-style Swing Timer**, and **full PaladinSealHUD v1.7.6 feature parity** (while keeping Warrior & Shaman 100% compatible pending Phase 3!).
+
+### Core v2.0 Engine
+- **Blizzard Cooldown Manager Combat Reader (`Core\CooldownManager.lua`)**: Reads live stacks, charges, and duration objects directly from `BuffIconCooldownViewer` & `C_CooldownViewer` in combat (no guessing!), alpha-hides duplicate Blizzard icons automatically (`SetAlpha(0)` so updates keep running), and restores them cleanly inside Blizzard Edit Mode.
+- **4-Step Guided Setup Window (`Core\SetupGuide.lua`, `/jjh setup`)**: Checks Cooldown Manager status, ONLY your learned spec buffs in `Tracked Buffs`, Edit Mode visibility (`Always Visible`), and reminds you to close Edit Mode before reloading. Auto-reopens after closing Blizzard Edit Mode/Cooldown Manager if steps remain.
+- **Sleek Luminous Ribbon Arcs (`Core\ArcEngine.lua`)**: New razor-thin glowing `SleekArcSeg.tga` energy ribbon renderer with blazing 4-point comet tip (`SleekSpark.tga`), `LEFT` / `RIGHT` / `TOP` / mirrored `BOTH` placement, concentric nesting (max 2 arcs/side), framed square display-only icons, 6 countdown modes (`OFF`, `ABOVE`, `INSIDE`, `CLOCK`, `CLOCK_ABOVE`, `CLOCK_INSIDE`), square pip rows, and a **10-color customization palette** (`ArcSwatch.tga`).
+- **Per-Element Snap-to-Grid Edit Mode (`Core\EditMode.lua`, `/jjh edit`)**: Drag every piece independently or move whole groups together, gold screen-center crosshairs, `Shift` free-drag, right-click reset, gear icon opening that part's settings tab, and mouse-wheel resize. Auto-closes on combat start.
+- **Standalone 10-Style Swing Timer (`Core\SwingTimer.lua`, `/jjh sw test`)**: Haste-aware `PLAYER_SWING` bar with 10 styles (*Classic, Thin line, Holy light, Ember, Frost, Arcane, Chunky, Slim gold, Fel, Shadow*), Horizontal or Vertical, custom length/thickness, and Edit Mode placement.
+- **Modern Resizable Sidebar Settings UI (`Core\Options.lua`)**: Left sidebar with `Setup guide`, `Edit mode`, **live Search settings**, **8 themes** (*Default, Midnight, Crimson, Emerald, Arcane, Holy, Pure black, Frost*), modern pill toggles, dropdowns, steppers, 10-color mini arc swatches, `?` hover tooltips, and saved window dimensions.
+- **Zero-Idle CPU & Built-In Profiler (`Core\Core.lua`)**: Detaches `OnUpdate` completely when idle (`0.00%` idle CPU) and adds `/jjh cpu [secs]`.
+- **New `Core\Compat.lua` Helpers**: `GetBaseWeaponSpeed` (un-hasted tooltip speed parser), `IsMountedOrDeadOrTaxi`, `GetTargetHealthPct`, `IsSpellInRange`, `HasAnyBuffName`.
+
+### Paladin v2.0 (`Classes\Paladin.lua`)
+- **All 8 Seals** (now including **Seal of Martyrdom**) with per-Seal 10-color arc pickers, low-time flash & sound (last 5s), separate arc/icon/number toggles & sizes, and `BOTH` mirrored option.
+- **Unsealed Wrath Assistant**: Real in-combat Cooldown Manager stack reader (never guesses when unreadable), 3 square pips, optional **Echo Icon** (`Horizontal` / `Vertical`), **un-hasted weapon-speed bracket recommendation** (`<=2.5` *SoR×3→SoF×1*, `2.6-3.2` *SoR×2→SoC×1*, `>=3.3` *SoC×3→SoR×1*), plain-English `USE RIGHTEOUSNESS / COMMAND / FURY` calls, and adjustable text size.
+- **Holy Shield Tracker (Protection)**: Dedicated sleek arc, 4 charge pips, `OPPOSITE / TOGETHER / LEFT / RIGHT` positioning, 10-color picker, and OOC duration learning.
+- **Hammer of Wrath Execute Icon**: Shows ≤20% target HP with pulsing gold glow, hides while on CD, dims OOM/out-of-range, `ABOVE`/`BELOW` tip anchor.
+- **Holy Support**: Independent **Infusion of Light** & **Light's Vigil** sleek arcs (max 2/side), **Divine Favor** icon with glow, and **clickable `Oath of Light` icons on party/raid frames** (protected by `[combat] hide; show`).
+- **Clean OOC Clickable Buff Reminders**: `[combat] hide; show` state driver, hidden when mounted/taxi/dead, recognizes Greater Blessings & other Paladins' auras, configurable Spec & Blessing override.
+- **Kept Angel Wings & Celestial Proc-Flare Animations**: Edge-aligned wings breathe softly while active and flare bright white-gold on Seal casts, Holy Shield, Light's Vigil, Divine Favor, and Hammer of Wrath!
+- **Full Subcommand Parity**: `/jjh uw [test|gate]`, `/jjh hs [test]`, `/jjh hw [test]`, `/jjh hl [test]`, `/jjh br [test]`, `/jjh sw [test]`, `/jjh setup`, `/jjh edit`, `/jjh cpu [s]`.
+
+### Compatibility Note
+- `Classes\Warrior.lua` and `Classes\Shaman.lua` remain fully functional on the v2.0 Core (with the standalone swing bar defaulted off for them until Phase 3 upgrades each class using dedicated example addons).
+
 ## v1.3.0 (2026-12-25)
 
 - **New Class Module — Shaman (`Classes\Shaman.lua`)**: Added a bespoke **Storm Sapphire, Carved Totem Runes & Chain Lightning** curved-arc HUD for Elemental, Enhancement, and Restoration Shamans in WoW Forever (`16001`), inspired by *TotemTimers Forever*, *Hanhar Enhancement HUD*, *ShamanPower*, *Maelstrom HUD*, and *Shaman Upkeep*:

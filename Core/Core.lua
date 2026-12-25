@@ -1,22 +1,23 @@
--- JimJimHUD: Core Lifecycle, SavedVariables, Class Module Registry, Anchor, Minimap & Slash Commands
+-- JimJimHUD: Core Lifecycle, Zero-Idle CPU Loop, SavedVariables, Registry, Anchor, Minimap & Slash Commands
 local ADDON_NAME, HUD = ...
 local C = HUD.Compat
 local SD = HUD.SpecDetector
 
-HUD.version = "1.3.0"
+HUD.version = "2.0.0"
 HUD.classModules = {}
 HUD.activeModule = nil
 HUD.testMode = false
 HUD.testTime = 0
 HUD.inCombat = false
 HUD.isCasting = false
+HUD.updateActive = false
 
 local DEFAULT_DB = {
     enabled = true,
     locked = true,
     scale = 1.0,
     arcRadius = 155,
-    style = "curved_arcs",
+    style = "sleek_arcs",
     showClassDesign = true,
     designAlpha = 0.90,
     alphaCombat = 1.0,
@@ -27,18 +28,28 @@ local DEFAULT_DB = {
     showMinimap = true,
     minimapAngle = 215,
     soundEnabled = true,
+    optTheme = "default",
+    optSize = { 680, 520 },
+    editModeSnap = true,
+    editModeGroup = true,
+    positions = {},
+    swingTimer = {
+        enabled = true,
+        style = "holy",
+        direction = "HORIZONTAL",
+        showTime = true,
+        onlyInCombat = false,
+        lengthPct = 100,
+        thicknessPct = 100,
+    },
     anchorPoint = { "CENTER", "UIParent", "CENTER", 0, -10 },
     classes = {},
 }
 
 local DEFAULT_CHAR_DB = {
     specOverride = "AUTO",
-    paladin = {
-        preferredSeal = nil,
-        twistSeal = nil,
-        preferredAura = nil,
-        preferredBlessing = nil,
-    },
+    setupDismissed = false,
+    paladin = {},
     warrior = {
         preferredDump = nil,
     },
@@ -86,7 +97,7 @@ function HUD:GetClassDB(classToken, defaults)
     return JimJimHUDDB.classes[classToken]
 end
 
--- Main draggable anchor frame (holds active class HUD + optional resource arcs)
+-- Main anchor frame (holds active class HUD + optional resource arcs)
 local function CreateAnchor()
     local anchor = CreateFrame("Frame", "JimJimHUDAnchor", UIParent)
     anchor:SetSize(520, 380)
@@ -96,7 +107,6 @@ local function CreateAnchor()
     anchor:EnableMouse(false)
     anchor:RegisterForDrag("LeftButton")
 
-    -- Unlocked guide overlay (subtle crosshair + gold drag handle pill)
     local guide = CreateFrame("Frame", nil, anchor, C.BACKDROP_TEMPLATE)
     guide:SetAllPoints(anchor)
     guide:Hide()
@@ -112,32 +122,21 @@ local function CreateAnchor()
     end
 
     local vLine = guide:CreateTexture(nil, "ARTWORK")
-    vLine:SetSize(1, 360)
-    vLine:SetPoint("CENTER")
-    vLine:SetColorTexture(1.0, 0.84, 0.35, 0.35)
-
+    vLine:SetSize(1, 360); vLine:SetPoint("CENTER"); vLine:SetColorTexture(1.0, 0.84, 0.35, 0.35)
     local hLine = guide:CreateTexture(nil, "ARTWORK")
-    hLine:SetSize(480, 1)
-    hLine:SetPoint("CENTER")
-    hLine:SetColorTexture(1.0, 0.84, 0.35, 0.35)
+    hLine:SetSize(480, 1); hLine:SetPoint("CENTER"); hLine:SetColorTexture(1.0, 0.84, 0.35, 0.35)
 
     local handle = CreateFrame("Frame", nil, guide, C.BACKDROP_TEMPLATE)
-    handle:SetSize(230, 26)
-    handle:SetPoint("TOP", guide, "TOP", 0, 14)
+    handle:SetSize(230, 26); handle:SetPoint("TOP", guide, "TOP", 0, 14)
     C.ApplyBlizzardBackdrop(handle, 0.94, { 1.0, 0.82, 0.30, 1.0 }, false)
     local hText = handle:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    hText:SetPoint("CENTER")
-    hText:SetText("JimJimHUD — Drag to Move  (/jjh lock)")
+    hText:SetPoint("CENTER"); hText:SetText("JimJimHUD — Drag to Move  (/jjh lock)")
     hText:SetTextColor(1.0, 0.88, 0.45)
 
     anchor.guide = guide
-
     anchor:SetScript("OnDragStart", function(self)
-        if not JimJimHUDDB.locked and not InCombatLockdown() then
-            self:StartMoving()
-        end
+        if not JimJimHUDDB.locked and not InCombatLockdown() then self:StartMoving() end
     end)
-
     anchor:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
         local point, _, relPoint, x, y = self:GetPoint(1)
@@ -160,12 +159,21 @@ end
 function HUD:ResetPosition()
     JimJimHUDDB.anchorPoint = { "CENTER", "UIParent", "CENTER", 0, -10 }
     self:RestoreAnchorPosition()
+    if HUD.EditMode then
+        HUD.EditMode:ResetAllPositions()
+    end
     self:Print("Position reset to screen center.")
 end
 
 function HUD:SetLocked(locked)
     JimJimHUDDB.locked = locked and true or false
     if not self.anchor then return end
+    if self.activeModule and self.activeModule.isV2 then
+        -- v2.0 classes use per-element Edit Mode!
+        self.anchor:EnableMouse(false)
+        self.anchor.guide:Hide()
+        return
+    end
     if JimJimHUDDB.locked then
         self.anchor:EnableMouse(false)
         self.anchor.guide:Hide()
@@ -173,24 +181,20 @@ function HUD:SetLocked(locked)
         self.anchor:EnableMouse(true)
         self.anchor.guide:Show()
     end
-    if HUD.Options and HUD.Options.Refresh then
-        HUD.Options:Refresh()
-    end
+    if HUD.Options and HUD.Options.Refresh then HUD.Options:Refresh() end
 end
 
 function HUD:SetTestMode(enabled)
     self.testMode = enabled and true or false
     self.testTime = 0
+    if self.testMode then self:WakeUpdate() end
     self:UpdateVisibilityAndAlpha()
     if self.activeModule and self.activeModule.OnTestModeChanged then
         self.activeModule:OnTestModeChanged(self.testMode)
     end
-    if self.ResourceArcs then
-        self.ResourceArcs:Refresh()
-    end
-    if HUD.Options and HUD.Options.Refresh then
-        HUD.Options:Refresh()
-    end
+    if self.ResourceArcs then self.ResourceArcs:Refresh() end
+    if HUD.Options and HUD.Options.Refresh then HUD.Options:Refresh() end
+    self:CheckIdleState()
     self:Print("Test/Preview mode " .. (self.testMode and "|cff4ade80ON|r" or "|cffff7b7bOFF|r") .. ".")
 end
 
@@ -198,40 +202,43 @@ function HUD:ApplyLayout()
     if not self.anchor then return end
     self.anchor:SetScale(JimJimHUDDB.scale or 1.0)
     self:RestoreAnchorPosition()
-    if self.ResourceArcs then
-        self.ResourceArcs:ApplyLayout()
-    end
+    if self.ResourceArcs then self.ResourceArcs:ApplyLayout() end
+    if self.SwingTimer then self.SwingTimer:ApplyStyle() end
     if self.activeModule and self.activeModule.ApplyLayout then
         self.activeModule:ApplyLayout()
     end
     self:UpdateVisibilityAndAlpha()
+    self:WakeUpdate()
 end
 
 function HUD:SetCasting(active)
     active = active and true or false
     if self.isCasting == active then return end
     self.isCasting = active
+    if active then self:WakeUpdate() end
     self:UpdateVisibilityAndAlpha()
 end
 
 function HUD:UpdateVisibilityAndAlpha()
     if not self.anchor then return end
-    if not JimJimHUDDB.enabled then
+    if not JimJimHUDDB.enabled or not self.activeModule then
         self.anchor:Hide()
         return
     end
-    if not self.activeModule then
-        self.anchor:Hide()
-        return
-    end
-    if JimJimHUDDB.hideOOC and (not self.inCombat) and (not self.isCasting) and (not self.testMode) and JimJimHUDDB.locked then
+    if JimJimHUDDB.hideOOC and (not self.inCombat) and (not self.isCasting) and (not self.testMode) and (not (HUD.EditMode and HUD.EditMode:IsActive())) and JimJimHUDDB.locked then
         self.anchor:Hide()
         return
     end
     self.anchor:Show()
-    local targetAlpha = (self.inCombat or self.isCasting or self.testMode or not JimJimHUDDB.locked)
-        and (JimJimHUDDB.alphaCombat or 1.0)
-        or (JimJimHUDDB.alphaOOC or 0.25)
+    local targetAlpha
+    if self.activeModule.isV2 then
+        -- v2.0 classes manage their own sleek per-element opacity
+        targetAlpha = 1.0
+    else
+        targetAlpha = (self.inCombat or self.isCasting or self.testMode or not JimJimHUDDB.locked)
+            and (JimJimHUDDB.alphaCombat or 1.0)
+            or (JimJimHUDDB.alphaOOC or 0.25)
+    end
     self.anchor:SetAlpha(targetAlpha)
 end
 
@@ -242,6 +249,85 @@ function HUD:NotifySpecChanged()
     if HUD.Options and HUD.Options.Refresh then
         HUD.Options:Refresh()
     end
+    self:WakeUpdate()
+end
+
+-- =========================================================================
+-- Zero-Idle CPU OnUpdate Loop
+-- =========================================================================
+local animAccum = 0
+local function MasterOnUpdate(_, elapsed)
+    if not JimJimHUDDB or not JimJimHUDDB.enabled then
+        HUD:CheckIdleState()
+        return
+    end
+    local now = GetTime()
+    if HUD.SwingTimer then
+        HUD.SwingTimer:Update(now)
+    end
+    if HUD.testMode then
+        HUD.testTime = HUD.testTime + elapsed
+        if HUD.ResourceArcs then HUD.ResourceArcs:UpdateTestMode(HUD.testTime) end
+        if HUD.activeModule and HUD.activeModule.UpdateTestMode then
+            HUD.activeModule:UpdateTestMode(HUD.testTime, elapsed)
+        end
+    else
+        animAccum = animAccum + elapsed
+        if HUD.activeModule and HUD.activeModule.OnUpdate then
+            HUD.activeModule:OnUpdate(elapsed)
+        end
+        if animAccum >= 0.03 then
+            animAccum = 0
+            if HUD.ResourceArcs then HUD.ResourceArcs:UpdateAnimation(0.03) end
+        end
+    end
+    -- Periodically check if everything is idle so CPU drops to 0.00%!
+    if animAccum == 0 then
+        HUD:CheckIdleState()
+    end
+end
+
+function HUD:WakeUpdate()
+    if not self.anchor then return end
+    if not self.updateActive then
+        self.updateActive = true
+        self.anchor:SetScript("OnUpdate", MasterOnUpdate)
+    end
+end
+
+function HUD:CheckIdleState()
+    if not self.anchor or not self.updateActive then return end
+    if self.testMode or self.inCombat or self.isCasting then return end
+    if self.EditMode and self.EditMode:IsActive() then return end
+    if self.SwingTimer and self.SwingTimer:IsActive() then return end
+    if self.ResourceArcs and self.ResourceArcs.container and self.ResourceArcs.container:IsShown() then return end
+    if self.activeModule and self.activeModule.IsIdle then
+        if self.activeModule:IsIdle() then
+            self.updateActive = false
+            self.anchor:SetScript("OnUpdate", nil)
+        end
+    end
+end
+
+-- Built-in CPU Profiler (/jjh cpu [secs])
+function HUD:MeasureCPU(secs)
+    secs = math.max(3, math.min(60, tonumber(secs) or 10))
+    if not GetAddOnCPUUsage or not UpdateAddOnCPUUsage then
+        self:Print("CPU profiling API unavailable on this client.")
+        return
+    end
+    UpdateAddOnCPUUsage()
+    local startCPU = GetAddOnCPUUsage(ADDON_NAME) or 0
+    local startTime = GetTime()
+    self:Print(string.format("Measuring CPU for %ds...", secs))
+    C_Timer.After(secs, function()
+        UpdateAddOnCPUUsage()
+        local dt = math.max(0.1, GetTime() - startTime)
+        local usedMS = (GetAddOnCPUUsage(ADDON_NAME) or 0) - startCPU
+        local msPerSec = usedMS / dt
+        local pct60 = (msPerSec / 1000) * 100
+        HUD:Print(string.format("CPU over %.1fs: %.2f ms/s  (%.3f%% of a core)", dt, msPerSec, pct60))
+    end)
 end
 
 -- Draggable minimap button
@@ -263,21 +349,17 @@ local function CreateMinimapButton()
     btn:RegisterForDrag("LeftButton")
 
     local icon = btn:CreateTexture(nil, "BACKGROUND")
-    icon:SetSize(20, 20)
-    icon:SetPoint("CENTER", 0, 1)
-    local modIcon = (HUD.activeModule and HUD.activeModule.icon) or "Interface\\Icons\\Spell_Holy_AuraOfLight"
-    icon:SetTexture(modIcon)
+    icon:SetSize(20, 20); icon:SetPoint("CENTER", 0, 1)
+    icon:SetTexture((HUD.activeModule and HUD.activeModule.icon) or "Interface\\Icons\\Spell_Holy_AuraOfLight")
     icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     btn.icon = icon
 
     local border = btn:CreateTexture(nil, "OVERLAY")
-    border:SetSize(53, 53)
-    border:SetPoint("TOPLEFT")
+    border:SetSize(53, 53); border:SetPoint("TOPLEFT")
     border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
 
     local hl = btn:CreateTexture(nil, "HIGHLIGHT")
-    hl:SetSize(24, 24)
-    hl:SetPoint("CENTER", 0, 1)
+    hl:SetSize(24, 24); hl:SetPoint("CENTER", 0, 1)
     hl:SetTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
     hl:SetBlendMode("ADD")
 
@@ -286,32 +368,26 @@ local function CreateMinimapButton()
         self:SetScript("OnUpdate", function()
             local mx, my = Minimap:GetCenter()
             local cx, cy = GetCursorPosition()
-            local scale = UIParent:GetEffectiveScale()
-            cx, cy = cx / scale, cy / scale
-            local deg = math.deg(math.atan2(cy - my, cx - mx))
-            JimJimHUDDB.minimapAngle = deg
+            local sc = UIParent:GetEffectiveScale()
+            JimJimHUDDB.minimapAngle = math.deg(math.atan2((cy / sc) - my, (cx / sc) - mx))
             UpdateMinimapButtonPosition(self)
         end)
     end)
-
     btn:SetScript("OnDragStop", function(self)
         self.dragging = false
         self:SetScript("OnUpdate", nil)
     end)
-
     btn:SetScript("OnClick", function(_, button)
         if IsShiftKeyDown() then
             HUD:SetTestMode(not HUD.testMode)
         elseif button == "RightButton" then
-            HUD:SetLocked(not JimJimHUDDB.locked)
-            HUD:Print(JimJimHUDDB.locked and "HUD locked." or "HUD unlocked — drag to reposition.")
+            JimJimHUDDB.enabled = not JimJimHUDDB.enabled
+            HUD:ApplyLayout()
+            HUD:Print("HUD " .. (JimJimHUDDB.enabled and "|cff4ade80ENABLED|r" or "|cffff7b7bDISABLED|r") .. ".")
         else
-            if HUD.Options then
-                HUD.Options:Toggle()
-            end
+            if HUD.Options then HUD.Options:Toggle() end
         end
     end)
-
     btn:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         GameTooltip:SetText("|cfff48cbaJimJim|r|cffffd24cHUD|r v" .. HUD.version)
@@ -319,16 +395,13 @@ local function CreateMinimapButton()
         local _, locClass = SD.GetPlayerClass()
         GameTooltip:AddLine(string.format("%s — %s%s", locClass, spec, isOvr and " (Override)" or ""), 1, 0.88, 0.48)
         GameTooltip:AddLine(" ")
-        GameTooltip:AddLine("Left-Click: Open Options", 0.85, 0.85, 0.85)
-        GameTooltip:AddLine("Right-Click: Lock / Unlock", 0.85, 0.85, 0.85)
+        GameTooltip:AddLine("Left-Click: Open Settings", 0.85, 0.85, 0.85)
+        GameTooltip:AddLine("Right-Click: Show / Hide HUD", 0.85, 0.85, 0.85)
         GameTooltip:AddLine("Shift-Click: Toggle Test Mode", 0.85, 0.85, 0.85)
         GameTooltip:AddLine("Drag: Move Button", 0.65, 0.65, 0.65)
         GameTooltip:Show()
     end)
-
-    btn:SetScript("OnLeave", function()
-        GameTooltip:Hide()
-    end)
+    btn:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
     UpdateMinimapButtonPosition(btn)
     HUD.minimapBtn = btn
@@ -337,11 +410,7 @@ end
 
 function HUD:UpdateMinimapVisibility()
     if not self.minimapBtn then return end
-    if JimJimHUDDB.showMinimap ~= false then
-        self.minimapBtn:Show()
-    else
-        self.minimapBtn:Hide()
-    end
+    self.minimapBtn:SetShown(JimJimHUDDB.showMinimap ~= false)
 end
 
 -- Slash commands
@@ -356,14 +425,37 @@ local function RegisterSlashCommands()
 
         if cmd == "" or cmd == "config" or cmd == "options" or cmd == "opt" then
             if HUD.Options then HUD.Options:Toggle() end
+        elseif cmd == "on" then
+            JimJimHUDDB.enabled = true; HUD:ApplyLayout(); HUD:Print("HUD enabled.")
+        elseif cmd == "off" then
+            JimJimHUDDB.enabled = false; HUD:ApplyLayout(); HUD:Print("HUD disabled.")
+        elseif cmd == "setup" then
+            if HUD.SetupGuide then HUD.SetupGuide:Toggle() end
+        elseif cmd == "edit" or cmd == "unlock" then
+            if HUD.EditMode then HUD.EditMode:Toggle() end
         elseif cmd == "lock" then
+            if HUD.EditMode and HUD.EditMode:IsActive() then HUD.EditMode:SetActive(false) end
             HUD:SetLocked(true)
             HUD:Print("HUD locked.")
-        elseif cmd == "unlock" then
-            HUD:SetLocked(false)
-            HUD:Print("HUD unlocked — drag the frame to reposition.")
+        elseif cmd == "scale" then
+            local n = tonumber(arg)
+            if n and n >= 0.5 and n <= 2.5 then
+                JimJimHUDDB.scale = n
+                HUD:ApplyLayout()
+                HUD:Print(string.format("HUD scale set to %.2f", n))
+            else
+                HUD:Print("Usage: /jjh scale <0.5 - 2.5>")
+            end
         elseif cmd == "test" or cmd == "preview" then
             HUD:SetTestMode(not HUD.testMode)
+        elseif cmd == "sw" or cmd == "swing" then
+            if arg:lower() == "test" then
+                HUD.SwingTimer:SetPreview(not HUD.SwingTimer.preview)
+            else
+                HUD.SwingTimer:PrintStatus()
+            end
+        elseif cmd == "cpu" then
+            HUD:MeasureCPU(arg)
         elseif cmd == "bars" or cmd == "hp" then
             JimJimHUDDB.showResourceArcs = not JimJimHUDDB.showResourceArcs
             HUD:ApplyLayout()
@@ -385,29 +477,28 @@ local function RegisterSlashCommands()
             end
         elseif cmd == "reset" then
             HUD:ResetPosition()
-        elseif cmd == "debug" then
+        elseif cmd == "debug" or cmd == "status" then
             local classToken = SD.GetPlayerClass()
             local eff, isOvr, det, isFB, pts, specs = SD.GetEffectiveSpec()
-            local knownCount = 0
+            local knownCount, talCount = 0, 0
             for _ in pairs(C.knownByName) do knownCount = knownCount + 1 end
-            local talCount = 0
             for _ in pairs(C.talentsByName) do talCount = talCount + 1 end
-            HUD:Print(string.format("Class=%s Spec=%s (override=%s, det=%s, fallback=%s) Spells=%d Talents=%d Combat=%s",
-                tostring(classToken), tostring(eff), tostring(isOvr), tostring(det), tostring(isFB),
-                knownCount, talCount, tostring(HUD.inCombat)))
+            HUD:Print(string.format("v%s Class=%s Spec=%s (ovr=%s, det=%s, fb=%s) Spells=%d Talents=%d Combat=%s Idle=%s",
+                HUD.version, tostring(classToken), tostring(eff), tostring(isOvr), tostring(det), tostring(isFB),
+                knownCount, talCount, tostring(HUD.inCombat), tostring(not HUD.updateActive)))
             if pts and specs and #specs >= 3 then
                 HUD:Print(string.format("Trees: %s=%d  %s=%d  %s=%d", specs[1], pts[1] or 0, specs[2], pts[2] or 0, specs[3], pts[3] or 0))
             end
-            if HUD.activeModule and HUD.activeModule.PrintDebug then
-                HUD.activeModule:PrintDebug()
-            end
+            if HUD.activeModule and HUD.activeModule.PrintDebug then HUD.activeModule:PrintDebug() end
+        elseif HUD.activeModule and HUD.activeModule.HandleSlashCommand and HUD.activeModule:HandleSlashCommand(cmd, arg) then
+            -- Handled by active class module
         else
-            HUD:Print("Commands: /jjh [options | lock | unlock | test | bars | spec <name|auto> | reset | debug]")
+            HUD:Print("Commands: /jjh [setup | edit | test | sw test | bars | scale <n> | spec <name|auto> | cpu [s] | reset | status]")
         end
     end
 end
 
--- Master event & update loop
+-- Master event & login bootstrap
 local bootFrame = CreateFrame("Frame")
 bootFrame:RegisterEvent("PLAYER_LOGIN")
 bootFrame:RegisterEvent("PLAYER_REGEN_DISABLED")
@@ -426,12 +517,12 @@ local function ScheduleRescan()
         rescanPending = false
         C.ScanPlayerSpellbook()
         C.ScanPlayerTalents()
+        if HUD.CooldownManager then HUD.CooldownManager.cacheDirty = true end
         if HUD.activeModule and HUD.activeModule.OnSpellsOrTalentsChanged then
             HUD.activeModule:OnSpellsOrTalentsChanged()
         end
-        if HUD.Options and HUD.Options.Refresh then
-            HUD.Options:Refresh()
-        end
+        if HUD.Options and HUD.Options.Refresh then HUD.Options:Refresh() end
+        HUD:WakeUpdate()
     end)
 end
 
@@ -442,11 +533,8 @@ bootFrame:SetScript("OnEvent", function(_, event)
         ApplyDefaults(JimJimHUDDB, DEFAULT_DB)
         ApplyDefaults(JimJimHUDCharDB, DEFAULT_CHAR_DB)
 
-        -- One-time migration: lower legacy 0.72 default OOC opacity to 0.25
         if not JimJimHUDDB.migratedOOC25 then
-            if JimJimHUDDB.alphaOOC == 0.72 then
-                JimJimHUDDB.alphaOOC = 0.25
-            end
+            if JimJimHUDDB.alphaOOC == 0.72 then JimJimHUDDB.alphaOOC = 0.25 end
             JimJimHUDDB.migratedOOC25 = true
         end
 
@@ -457,13 +545,27 @@ bootFrame:SetScript("OnEvent", function(_, event)
         local anchor = CreateAnchor()
         HUD:RestoreAnchorPosition()
         HUD.ResourceArcs:Init(anchor)
+        HUD.SwingTimer:Init()
+
+        if HUD.CooldownManager then HUD.CooldownManager:InstallHooks() end
 
         local classToken, locClass = SD.GetPlayerClass()
         local mod = HUD.classModules[classToken]
         if mod then
             HUD.activeModule = mod
+            -- Default standalone swing timer OFF for legacy v1.x modules (Warrior/Shaman have built-in swing arcs!)
+            if not mod.isV2 and JimJimHUDDB.migratedSwingV2 == nil then
+                JimJimHUDDB.swingTimer.enabled = false
+                JimJimHUDDB.migratedSwingV2 = true
+            end
             mod:Init(anchor)
-            HUD:Print(string.format("%s module loaded (%s). Type /jjh for options.", locClass, SD.GetEffectiveSpec()))
+            HUD:Print(string.format("%s module v%s loaded (%s). Type /jjh for settings.", locClass, HUD.version, SD.GetEffectiveSpec()))
+            if HUD.CooldownManager and mod.isV2 then
+                HUD.CooldownManager:SetHideDuplicates(true)
+            end
+            if HUD.SetupGuide then
+                HUD.SetupGuide:MaybeAutoShowOnLogin()
+            end
         else
             HUD:Print(string.format("No class module installed yet for %s. More classes coming soon!", locClass))
         end
@@ -472,34 +574,9 @@ bootFrame:SetScript("OnEvent", function(_, event)
         RegisterSlashCommands()
         HUD:SetLocked(JimJimHUDDB.locked)
         HUD:ApplyLayout()
-
-        -- Smooth frame-rate update loop driving arcs, animations, swing timers & test mode
-        local animAccum = 0
-        anchor:SetScript("OnUpdate", function(_, elapsed)
-            if not JimJimHUDDB or not JimJimHUDDB.enabled then return end
-            if HUD.testMode then
-                HUD.testTime = HUD.testTime + elapsed
-                if HUD.ResourceArcs then
-                    HUD.ResourceArcs:UpdateTestMode(HUD.testTime)
-                end
-                if HUD.activeModule and HUD.activeModule.UpdateTestMode then
-                    HUD.activeModule:UpdateTestMode(HUD.testTime, elapsed)
-                end
-            else
-                animAccum = animAccum + elapsed
-                if HUD.activeModule and HUD.activeModule.OnUpdate then
-                    HUD.activeModule:OnUpdate(elapsed)
-                end
-                if animAccum >= 0.03 then
-                    animAccum = 0
-                    if HUD.ResourceArcs then
-                        HUD.ResourceArcs:UpdateAnimation(0.03)
-                    end
-                end
-            end
-        end)
     elseif event == "PLAYER_REGEN_DISABLED" then
         HUD.inCombat = true
+        HUD:WakeUpdate()
         if HUD.activeModule and HUD.activeModule.OnCombatChanged then
             HUD.activeModule:OnCombatChanged(true)
         end
@@ -510,6 +587,7 @@ bootFrame:SetScript("OnEvent", function(_, event)
             HUD.activeModule:OnCombatChanged(false)
         end
         HUD:UpdateVisibilityAndAlpha()
+        HUD:CheckIdleState()
     elseif event == "SPELLS_CHANGED" or event == "TRAIT_CONFIG_UPDATED" or event == "ACTIVE_TALENT_GROUP_CHANGED" or event == "PLAYER_TALENT_UPDATE" or event == "PLAYER_EQUIPMENT_CHANGED" then
         ScheduleRescan()
     end

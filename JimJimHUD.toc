@@ -14,10 +14,14 @@
 
 Core\Compat.lua
 Core\SpecDetector.lua
+Core\CooldownManager.lua
 Core\ArcEngine.lua
 Core\SecureButtons.lua
+Core\EditMode.lua
+Core\SwingTimer.lua
 Core\ResourceArcs.lua
 Core\Core.lua
+Core\SetupGuide.lua
 Core\Options.lua
 Classes\Paladin.lua
 Classes\Warrior.lua

@@ -679,6 +679,142 @@ function C.GetTotemSlotInfo(slot)
     }
 end
 
+-- Safe tooltip scanner for un-hasted BASE weapon speed (e.g., 3.60 for Arcanite Reaper)
+local scanSpeedTip
+local function GetSpeedScanTooltip()
+    if not scanSpeedTip then
+        scanSpeedTip = CreateFrame("GameTooltip", "JimJimHUDSpeedScanTip", UIParent, "GameTooltipTemplate")
+        scanSpeedTip:SetOwner(UIParent, "ANCHOR_NONE")
+    end
+    return scanSpeedTip
+end
+
+local function ParseSpeedFromText(text)
+    local s = C.SafeString(text)
+    if not s or s == "" then return nil end
+    -- Matches "Speed 3.60", "Velocidad 3,60", "Vitesse 3.60", etc.
+    local numStr = s:match("(%d+[.,]%d%d)") or s:match("(%d+[.,]%d)")
+    if numStr then
+        numStr = numStr:gsub(",", ".")
+        local val = tonumber(numStr)
+        if val and val >= 0.8 and val <= 5.5 then
+            return val
+        end
+    end
+    return nil
+end
+
+function C.GetBaseWeaponSpeed(slotID)
+    slotID = slotID or 16
+    -- 1) Modern C_TooltipInfo.GetInventoryItem
+    if C_TooltipInfo and C_TooltipInfo.GetInventoryItem then
+        local ok, data = pcall(C_TooltipInfo.GetInventoryItem, "player", slotID)
+        if ok and data and data.lines then
+            for _, line in ipairs(data.lines) do
+                if line.rightText then
+                    local spd = ParseSpeedFromText(line.rightText)
+                    if spd then return spd end
+                end
+            end
+        end
+    end
+    -- 2) Private scanning GameTooltip fallback
+    local tip = GetSpeedScanTooltip()
+    tip:ClearLines()
+    local okSet = pcall(tip.SetInventoryItem, tip, "player", slotID)
+    if okSet then
+        local nLines = tip:NumLines() or 0
+        for i = 2, nLines do
+            local fs = _G["JimJimHUDSpeedScanTipTextRight" .. i]
+            if fs then
+                local spd = ParseSpeedFromText(fs:GetText())
+                if spd then return spd end
+            end
+        end
+    end
+    -- 3) Fallback to UnitAttackSpeed (includes haste if tooltip unreadable)
+    if UnitAttackSpeed then
+        local okA, mainSpeed = pcall(UnitAttackSpeed, "player")
+        local ms = okA and C.SafeNumber(mainSpeed) or nil
+        if ms and ms > 0.4 then return ms end
+    end
+    return nil
+end
+
+-- True when player is mounted, flying a taxi, or dead/ghost
+function C.IsMountedOrDeadOrTaxi()
+    if IsMounted then
+        local ok, m = pcall(IsMounted)
+        if ok and m and not C.IsSecret(m) then return true end
+    end
+    if UnitOnTaxi then
+        local ok, t = pcall(UnitOnTaxi, "player")
+        if ok and t and not C.IsSecret(t) then return true end
+    end
+    if UnitIsDeadOrGhost then
+        local ok, d = pcall(UnitIsDeadOrGhost, "player")
+        if ok and d and not C.IsSecret(d) then return true end
+    end
+    return false
+end
+
+-- Secret-value-safe target HP% (returns 0..100 or nil if unavailable/secret)
+function C.GetTargetHealthPct()
+    if not UnitExists or not UnitExists("target") then return nil end
+    if UnitIsDeadOrGhost and UnitIsDeadOrGhost("target") then return nil end
+    if UnitCanAttack and not UnitCanAttack("player", "target") then return nil end
+    local cur = UnitHealth and UnitHealth("target")
+    local mx = UnitHealthMax and UnitHealthMax("target")
+    if cur == nil or mx == nil or C.IsSecret(cur) or C.IsSecret(mx) then
+        return nil
+    end
+    cur = C.SafeNumber(cur)
+    mx = C.SafeNumber(mx)
+    if not cur or not mx or mx <= 0 then return nil end
+    return (cur / mx) * 100
+end
+
+-- Secret-safe spell range check: true (in range), false (out of range), nil (unknown/secret)
+function C.IsSpellInRange(spellNameOrID, unit)
+    if not spellNameOrID then return nil end
+    unit = unit or "target"
+    local target = C.ResolveSpellID(spellNameOrID) or spellNameOrID
+    if C_Spell and C_Spell.IsSpellInRange then
+        local ok, inR = pcall(C_Spell.IsSpellInRange, target, unit)
+        if ok and not C.IsSecret(inR) then
+            if inR == true or inR == 1 then return true end
+            if inR == false or inR == 0 then return false end
+        end
+    elseif IsSpellInRange then
+        local ok, inR = pcall(IsSpellInRange, spellNameOrID, unit)
+        if ok and not C.IsSecret(inR) then
+            if inR == 1 or inR == true then return true end
+            if inR == 0 or inR == false then return false end
+        end
+    end
+    return nil
+end
+
+-- Returns true if any buff name in namesTable is present in scanned buffsTable
+function C.HasAnyBuffName(buffsTable, namesTable)
+    if not buffsTable or not namesTable then return nil end
+    for _, nm in ipairs(namesTable) do
+        if buffsTable[nm] then
+            return buffsTable[nm]
+        end
+    end
+    return nil
+end
+
+function C.PlayAlertSoundVolume(soundKitID, volumePct)
+    if not (JimJimHUDDB and JimJimHUDDB.soundEnabled) then return end
+    if PlaySound then
+        local kit = soundKitID or (SOUNDKIT and SOUNDKIT.RAID_WARNING) or 8959
+        -- WoW PlaySound uses Master/SFX channel; volumePct is stored for future custom audio / user pref
+        pcall(PlaySound, kit, "Master")
+    end
+end
+
 function C.PlayAlertSound(soundKitID)
     if not (JimJimHUDDB and JimJimHUDDB.soundEnabled) then return end
     if PlaySound then

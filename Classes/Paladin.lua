@@ -1,673 +1,537 @@
--- JimJimHUD: Paladin Class Module (Cathedral Gold & Radiant Light Aesthetic)
--- Feature parity target: PaladinSealHUD + Lightbringer + Pally HUD combined for WoW Forever (16001)
+-- JimJimHUD: Paladin v2.0 Class Module
+-- Full PaladinSealHUD v1.7.6 feature parity on the sleek JimJimHUD v2.0 engine + Angel Wings & Celestial Proc-Flare animations!
 local ADDON_NAME, HUD = ...
 local C = HUD.Compat
 local SD = HUD.SpecDetector
 local AE = HUD.ArcEngine
-local SB = HUD.SecureButtons
+local CM = HUD.CooldownManager
+local EM = HUD.EditMode
 
 local P = {}
 HUD:RegisterClassModule("PALADIN", P)
 
 P.classToken = "PALADIN"
 P.icon = "Interface\\Icons\\Spell_Holy_AuraOfLight"
-
--- Holy Yellow-Gold, Radiant Light & Angelic Wings Theme
-local PAL_RING = HUD.MEDIA_PATH .. "Paladin\\PaladinRingFrame"
-local THEME = {
-    gold      = { 1.00, 0.86, 0.24 },
-    goldDeep  = { 1.00, 0.78, 0.14 },
-    light     = { 1.00, 0.97, 0.72 },
-    rose      = { 0.96, 0.55, 0.73 },
-    crimson   = { 0.96, 0.28, 0.26 },
-    guardian  = { 0.22, 0.74, 0.98 },
-    holy      = { 1.00, 0.92, 0.34 },
-    obsidian  = { 0.10, 0.08, 0.02, 0.74 },
-    trimGold  = { 1.00, 0.86, 0.34, 0.82 },
-}
+P.isV2 = true
 
 -- =========================================================================
--- WoW Forever Paladin Spell Definitions (matched dynamically by name!)
+-- 8 WoW Forever Seals (matched dynamically by localized client spell name!)
 -- =========================================================================
 local SEALS = {
-    { name = "Seal of Righteousness", short = "SoR",  dur = 30, color = { 1.00, 0.82, 0.30 }, fallbackIcon = "Interface\\Icons\\Ability_ThunderBolt" },
-    { name = "Seal of Command",       short = "SoC",  dur = 30, color = { 1.00, 0.42, 0.21 }, fallbackIcon = "Interface\\Icons\\Ability_Warrior_InnerRage" },
-    { name = "Seal of Fury",          short = "SoF",  dur = 30, color = { 0.22, 0.74, 0.98 }, fallbackIcon = "Interface\\Icons\\Spell_Holy_SealOfFury" },
-    { name = "Seal of the Crusader",  short = "SotC", dur = 30, color = { 0.96, 0.62, 0.04 }, fallbackIcon = "Interface\\Icons\\Spell_Holy_HolySmite" },
-    { name = "Seal of Justice",       short = "SoJ",  dur = 30, color = { 0.75, 0.52, 0.99 }, fallbackIcon = "Interface\\Icons\\Spell_Holy_SealOfWrath" },
-    { name = "Seal of Light",         short = "SoL",  dur = 30, color = { 0.29, 0.87, 0.50 }, fallbackIcon = "Interface\\Icons\\Spell_Holy_HealingAura" },
-    { name = "Seal of Wisdom",        short = "SoW",  dur = 30, color = { 0.38, 0.65, 0.98 }, fallbackIcon = "Interface\\Icons\\Spell_Holy_RighteousnessAura" },
+    { key = "Righteousness", name = "Seal of Righteousness", short = "RIGHTEOUSNESS", dur = 30, color = { 1.00, 0.82, 0.24 }, fallbackIcon = "Interface\\Icons\\Ability_ThunderBolt" },
+    { key = "Command",       name = "Seal of Command",       short = "COMMAND",       dur = 30, color = { 1.00, 0.48, 0.16 }, fallbackIcon = "Interface\\Icons\\Ability_Warrior_InnerRage" },
+    { key = "Crusader",      name = "Seal of the Crusader",  short = "CRUSADER",      dur = 30, color = { 1.00, 0.72, 0.50 }, fallbackIcon = "Interface\\Icons\\Spell_Holy_HolySmite" },
+    { key = "Light",         name = "Seal of Light",         short = "LIGHT",         dur = 30, color = { 1.00, 0.94, 0.54 }, fallbackIcon = "Interface\\Icons\\Spell_Holy_HealingAura" },
+    { key = "Wisdom",        name = "Seal of Wisdom",        short = "WISDOM",        dur = 30, color = { 0.34, 0.66, 1.00 }, fallbackIcon = "Interface\\Icons\\Spell_Holy_RighteousnessAura" },
+    { key = "Justice",       name = "Seal of Justice",       short = "JUSTICE",       dur = 30, color = { 0.78, 0.82, 0.90 }, fallbackIcon = "Interface\\Icons\\Spell_Holy_SealOfWrath" },
+    { key = "Fury",          name = "Seal of Fury",          short = "FURY",          dur = 30, color = { 0.98, 0.36, 0.22 }, fallbackIcon = "Interface\\Icons\\Spell_Holy_SealOfFury" },
+    { key = "Martyrdom",     name = "Seal of Martyrdom",     short = "MARTYRDOM",     dur = 30, color = { 0.74, 0.44, 0.98 }, fallbackIcon = "Interface\\Icons\\Spell_Holy_SealOfBlood" },
 }
 local SEAL_BY_NAME = {}
-for _, s in ipairs(SEALS) do SEAL_BY_NAME[s.name] = s end
+local SEAL_BY_KEY = {}
+for _, s in ipairs(SEALS) do
+    SEAL_BY_NAME[s.name] = s
+    SEAL_BY_KEY[s.key] = s
+end
 
-local AURAS = {
-    { name = "Devotion Aura",          short = "Devo",   color = { 0.85, 0.88, 0.96 }, fallbackIcon = "Interface\\Icons\\Spell_Holy_DevotionAura" },
-    { name = "Retribution Aura",       short = "Ret",    color = { 1.00, 0.50, 0.24 }, fallbackIcon = "Interface\\Icons\\Spell_Holy_AuraOfLight" },
-    { name = "Concentration Aura",     short = "Conc",   color = { 0.38, 0.72, 1.00 }, fallbackIcon = "Interface\\Icons\\Spell_Holy_MindSooth" },
-    { name = "Shadow Resistance Aura", short = "Shadow", color = { 0.68, 0.38, 0.96 }, fallbackIcon = "Interface\\Icons\\Spell_Shadow_SealOfKings" },
-    { name = "Frost Resistance Aura",  short = "Frost",  color = { 0.42, 0.84, 1.00 }, fallbackIcon = "Interface\\Icons\\Spell_Frost_WizardMark" },
-    { name = "Fire Resistance Aura",   short = "Fire",   color = { 1.00, 0.42, 0.20 }, fallbackIcon = "Interface\\Icons\\Spell_Fire_SealOfFire" },
-    { name = "Sanctity Aura",          short = "Sanc",   color = { 1.00, 0.86, 0.36 }, fallbackIcon = "Interface\\Icons\\Spell_Holy_MindVision" },
-    { name = "Resistance Aura",        short = "Resist", color = { 0.55, 0.82, 0.96 }, fallbackIcon = "Interface\\Icons\\Spell_Holy_Resilience" },
+-- Weapon Speed Rotation Brackets for Unsealed Wrath (NAG sim guidance)
+local UW_BRACKETS = {
+    { id = "fast", label = "2.5 or faster", keep = "Righteousness", keepN = 3, swap = "Fury",          swapN = 1, example = "Blackfury" },
+    { id = "mid",  label = "2.6 to 3.2",    keep = "Righteousness", keepN = 2, swap = "Command",       swapN = 1, example = "Hammer of the Grand Crusader" },
+    { id = "slow", label = "3.3 or slower", keep = "Command",       keepN = 3, swap = "Righteousness", swapN = 1, example = "Arcanite Reaper" },
 }
 
-local BLESSINGS = {
-    { name = "Blessing of Kings",      short = "Kings",  color = { 0.96, 0.55, 0.73 }, fallbackIcon = "Interface\\Icons\\Spell_Magic_MageArmor" },
-    { name = "Blessing of Might",      short = "Might",  color = { 1.00, 0.52, 0.28 }, fallbackIcon = "Interface\\Icons\\Spell_Holy_FistOfJustice" },
-    { name = "Blessing of Wisdom",     short = "Wisdom", color = { 0.36, 0.68, 1.00 }, fallbackIcon = "Interface\\Icons\\Spell_Holy_SealOfWisdom" },
-    { name = "Blessing of Sanctuary",  short = "Sanc",   color = { 0.42, 0.86, 0.64 }, fallbackIcon = "Interface\\Icons\\Spell_Nature_LightningShield" },
-    { name = "Blessing of Protection", short = "BoP",    color = { 1.00, 0.92, 0.52 }, fallbackIcon = "Interface\\Icons\\Spell_Holy_SealOfProtection" },
-    { name = "Blessing of Freedom",    short = "Free",   color = { 0.98, 0.82, 0.32 }, fallbackIcon = "Interface\\Icons\\Spell_Holy_SealOfValor" },
+local BLESSING_LIST = {
+    { value = "DEFAULT",              label = "Spec default" },
+    { value = "Blessing of Kings",    label = "Blessing of Kings",     greater = "Greater Blessing of Kings",     fallbackIcon = "Interface\\Icons\\Spell_Magic_MageArmor" },
+    { value = "Blessing of Might",    label = "Blessing of Might",     greater = "Greater Blessing of Might",     fallbackIcon = "Interface\\Icons\\Spell_Holy_FistOfJustice" },
+    { value = "Blessing of Wisdom",   label = "Blessing of Wisdom",    greater = "Greater Blessing of Wisdom",    fallbackIcon = "Interface\\Icons\\Spell_Holy_SealOfWisdom" },
+    { value = "Blessing of Salvation",label = "Blessing of Salvation", greater = "Greater Blessing of Salvation", fallbackIcon = "Interface\\Icons\\Spell_Holy_SealOfSalvation" },
+    { value = "Blessing of Light",    label = "Blessing of Light",     greater = "Greater Blessing of Light",     fallbackIcon = "Interface\\Icons\\Spell_Holy_PrayerOfHealing02" },
+    { value = "Blessing of Sanctuary",label = "Blessing of Sanctuary", greater = "Greater Blessing of Sanctuary", fallbackIcon = "Interface\\Icons\\Spell_Nature_LightningShield" },
 }
 
--- Spec-ordered bottom crescent cooldown rows (unknown spells are automatically hidden!)
-local CD_LISTS = {
-    Retribution = { "Judgement", "Holy Strike", "Consecration", "Exorcism", "Hammer of Wrath", "Divine Shield", "Lay on Hands" },
-    Protection  = { "Holy Shield", "Judgement", "Holy Strike", "Consecration", "Hammer of Wrath", "Divine Shield", "Lay on Hands" },
-    Holy        = { "Holy Shock", "Light's Vigil", "Divine Favor", "Judgement", "Cleanse", "Purify", "Divine Shield", "Lay on Hands" },
+local COUNTDOWN_MODES = {
+    { value = "OFF",          label = "Off" },
+    { value = "ABOVE",        label = "Number above" },
+    { value = "INSIDE",       label = "Number inside" },
+    { value = "CLOCK",        label = "Clock" },
+    { value = "CLOCK_ABOVE",  label = "Clock + above" },
+    { value = "CLOCK_INSIDE", label = "Clock + inside" },
 }
 
 local DEFAULT_CLASS_DB = {
     showClassArt = true,
+    -- Seal Timer
+    showSealTimer = true,
     showSealArc = true,
-    showRightArc = true,
-    showPips = true,
-    showCooldownRow = true,
-    showButtons = true,
-    showCastBar = true,
-    showHolyFSR = false,
-    estimateEchoes = true,
-    alertMissingAura = true,
-    alertMissingSeal = true,
-    alertExpiringSeal = true,
-    expiringThreshold = 5,
-    alertMissingRF = true,
-    alertMissingBlessing = true,
-    alertEchoSwap = true,
-    alertHolyProcs = true,
+    showSealIcon = true,
+    showSealNumber = true,
+    onlyInCombat = false,
+    sealPos = "LEFT", -- LEFT | RIGHT | TOP | BOTH
+    iconCountdown = "CLOCK_ABOVE",
+    numberShows = "SEAL", -- SEAL | ECHO | ECHO_ELSE_SEAL | BOTH
+    lowTimeFlash = true,
+    lowTimeSound = false,
+    soundVolume = 100,
+    timerSize = 100,
+    iconSize = 100,
+    numberSize = 100,
+    hudOpacity = 100,
+    sealColors = {},
+    -- Unsealed Wrath Assistant
+    uwEnabled = true,
+    uwAutoDetect = true,
+    uwManualOverride = false,
+    uwShowStacks = true,
+    uwShowEchoExp = true,
+    uwShowEchoIcon = true,
+    uwEchoPos = "HORIZONTAL", -- HORIZONTAL | VERTICAL
+    uwSwitchStacks = 3,
+    uwShowCall = true,
+    uwShowWeaponLine = true,
+    uwBracket = "AUTO", -- AUTO | fast | mid | slow
+    uwTextSize = 100,
+    -- Holy Shield (Protection)
+    hsEnabled = true,
+    hsAutoDetect = true,
+    hsPos = "OPPOSITE", -- OPPOSITE | TOGETHER | LEFT | RIGHT
+    hsShowArc = true,
+    hsShowIcon = true,
+    hsShowCharges = true,
+    hsShowNumber = true,
+    hsCountdown = "CLOCK_ABOVE",
+    hsColor = "default",
+    hsArcSize = 100,
+    hsIconSize = 100,
+    hsNumSize = 100,
+    -- Hammer of Wrath Execute Icon
+    howEnabled = true,
+    howGlow = true,
+    howHideOnCD = true,
+    howPos = "ABOVE", -- ABOVE | BELOW
+    howIconSize = 100,
+    -- Holy Support
+    hlEnabled = true,
+    hlAutoDetect = true,
+    hlShowInfusion = true,
+    hlInfusionPos = "TOP",
+    hlInfusionArc = true,
+    hlInfusionIcon = true,
+    hlInfusionNum = true,
+    hlInfusionCD = "CLOCK_ABOVE",
+    hlInfusionColor = "default",
+    hlInfusionArcSize = 100,
+    hlInfusionIconSize = 100,
+    hlInfusionNumSize = 100,
+    hlShowVigil = true,
+    hlVigilPos = "RIGHT",
+    hlVigilArc = true,
+    hlVigilIcon = true,
+    hlVigilNum = true,
+    hlVigilCD = "CLOCK_ABOVE",
+    hlVigilColor = "default",
+    hlVigilArcSize = 100,
+    hlVigilIconSize = 100,
+    hlVigilNumSize = 100,
+    hlShowDF = true,
+    hlDFGlow = true,
+    hlDFNum = true,
+    -- Buff Reminders & Oath of Light
+    brEnabled = true,
+    brSpec = "AUTO", -- AUTO | Protection | Retribution | Holy
+    brBlessing = "DEFAULT",
+    brShowBlessing = true,
+    brShowAura = true,
+    brShowRF = true,
+    brOathParty = true,
+    brIconSize = 100,
+    -- Learned OOC durations
+    learnedDur = { HolyShield = 10, Vigil = 30, Infusion = 15, DivineFavor = 15 },
 }
 
 -- =========================================================================
--- Live Runtime State (hybrid OOC Aura sync + combat-safe event tracking)
+-- Live Runtime State
 -- =========================================================================
 local state = {
-    spec = "Retribution",
-    -- Seal tracking
+    -- Active Seal
     activeSeal = nil,
     sealStart = 0,
-    sealDuration = 30,
-    sealExpires = 0,
-    sealCacheDur = {},
-    -- Aura tracking (from stance bar — 100% live in combat!)
-    activeAura = nil,
-    -- Blessing tracking
-    hasSelfBlessing = false,
-    activeBlessing = nil,
-    -- Retribution: Unsealed Wrath Echoes + Vengeance + Melee Swing Timer
-    hasUnsealedWrath = false,
-    echoCount = 0,
+    sealDur = 30,
+    sealEnd = 0,
+    lowWarned = false,
+    -- Unsealed Wrath Echo
+    hasUWTalent = false,
+    echoActive = false,
     echoSeal = nil,
-    echoExpires = 0,
-    vengeanceStacks = 0,
-    vengeanceExpires = 0,
-    inMeleeSwing = false,
-    swingStart = 0,
-    swingDuration = 3.2,
-    swingLastEnd = 0,
-    -- Protection: Righteous Fury + Holy Shield + Redoubt + Shieldsworn
-    hasRighteousFury = false,
-    rfExpires = 0,
+    echoStacks = 0,
+    echoEnd = 0,
+    echoReadable = true,
+    lastKnownBaseSpeed = 2.0,
+    -- Holy Shield
+    hsKnown = false,
     hsActive = false,
     hsStart = 0,
-    hsDuration = 10,
-    hsExpires = 0,
+    hsDur = 10,
+    hsEnd = 0,
     hsCharges = 0,
-    redoubtActive = false,
-    redoubtExpires = 0,
-    redoubtCharges = 0,
-    hasShieldsworn = false,
-    -- Holy: Light's Vigil + Oath of Light + Infusion of Light + Divine Favor + 5s rule
+    -- Holy buffs
+    holyKnown = false,
+    infActive = false,
+    infStart = 0,
+    infEnd = 0,
     vigilActive = false,
     vigilStart = 0,
-    vigilExpires = 0,
-    infusionActive = false,
-    infusionStart = 0,
-    infusionExpires = 0,
-    oathActive = false,
-    oathTarget = nil,
-    divineFavorActive = false,
-    lastManaCast = 0,
-    -- Spell cast / channel bar (doubles on right curved arc)
-    castActive = false,
-    castIsChannel = false,
-    castName = nil,
-    castIcon = nil,
-    castStart = 0,
-    castEnd = 0,
-    -- Alert debounce
-    lastAlertKey = nil,
-    lastSoundTime = 0,
-    alertPhase = 0,
-    -- Cached dynamic spell lists
-    knownSeals = {},
-    knownAuras = {},
-    knownBlessings = {},
-    cdSpells = {},
+    vigilEnd = 0,
+    dfActive = false,
+    dfEnd = 0,
+    -- Hammer of Wrath
+    howKnown = false,
+    howActive = false,
+    -- Buff reminders snapshot
+    missingReminders = {},
+    hasAnyBlessing = false,
+    hasRetAura = false,
+    hasRF = false,
+    oathUnitsMissing = {},
+    -- Angel Wings celestial burst animation
+    wingFlareStart = 0,
+    wingFlareDur = 0.90,
+    wingFlareColor = { 1.00, 0.92, 0.56 },
+    wingBreathPhase = 0,
+    -- Individual preview toggles
+    prevSeal = false,
+    prevUW = false,
+    prevHS = false,
+    prevHW = false,
+    prevHL = false,
+    prevBR = false,
+    editShown = false,
+    -- Throttles
+    lastCMScan = 0,
+    lastOathScan = 0,
 }
 
 local function GetDB()
     return HUD:GetClassDB("PALADIN", DEFAULT_CLASS_DB)
 end
 
-local function GetCharDB()
-    if not JimJimHUDCharDB then JimJimHUDCharDB = {} end
-    if type(JimJimHUDCharDB.paladin) ~= "table" then JimJimHUDCharDB.paladin = {} end
-    return JimJimHUDCharDB.paladin
+local function GetSealColor(sealName)
+    local db = GetDB()
+    local def = SEAL_BY_NAME[sealName]
+    local defaultRGB = (def and def.color) or { 1.00, 0.82, 0.24 }
+    local pick = db.sealColors and db.sealColors[sealName]
+    return AE.ResolveColor(pick, defaultRGB)
 end
 
--- Check if a shield is equipped (for leveling Protection fallback when 0 talents spent)
-local function HasShieldEquipped()
-    local itemID = GetInventoryItemID and GetInventoryItemID("player", 17)
-    if not itemID or C.IsSecret(itemID) then return false end
-    local _, _, _, _, _, classID, subClassID
-    if C_Item and C_Item.GetItemInfoInstant then
-        _, _, _, _, _, classID, subClassID = C_Item.GetItemInfoInstant(itemID)
-    elseif GetItemInfoInstant then
-        _, _, _, _, _, classID, subClassID = GetItemInfoInstant(itemID)
-    end
-    -- Armor (4), Shield (6)
-    return (classID == 4 and subClassID == 6)
+local function TriggerWingFlare(r, g, b, dur)
+    state.wingFlareStart = GetTime()
+    state.wingFlareDur = dur or 0.90
+    state.wingFlareColor = { r or 1.00, g or 0.94, b or 0.62 }
+    HUD:WakeUpdate()
 end
 
-function P:GetLevelingFallbackSpec()
-    if state.hasRighteousFury or HasShieldEquipped() then
-        return "Protection"
+local function GetActiveBracket()
+    local db = GetDB()
+    if db.uwBracket and db.uwBracket ~= "AUTO" then
+        for _, b in ipairs(UW_BRACKETS) do
+            if b.id == db.uwBracket then return b end
+        end
     end
+    local spd = state.lastKnownBaseSpeed or 2.0
+    if spd <= 2.5 then return UW_BRACKETS[1]
+    elseif spd <= 3.2 then return UW_BRACKETS[2]
+    else return UW_BRACKETS[3]
+    end
+end
+
+local function IsUWActive()
+    local db = GetDB()
+    if not db.uwEnabled then return false end
+    if db.uwManualOverride then return true end
+    return db.uwAutoDetect and state.hasUWTalent
+end
+
+local function IsHSTrackerActive()
+    local db = GetDB()
+    if not db.hsEnabled then return false end
+    if not db.hsAutoDetect then return true end
+    return state.hsKnown
+end
+
+local function IsHolyActive()
+    local db = GetDB()
+    if not db.hlEnabled then return false end
+    if not db.hlAutoDetect then return true end
+    return state.holyKnown
+end
+
+local function ResolveReminderSpec()
+    local db = GetDB()
+    if db.brSpec and db.brSpec ~= "AUTO" then return db.brSpec end
+    if state.hsKnown then return "Protection" end
+    if state.holyKnown then return "Holy" end
     return "Retribution"
 end
 
--- =========================================================================
--- Dynamic Spellbook & Talent Discovery (hides unknown spells automatically!)
--- =========================================================================
-local function RefreshKnownSpells()
-    state.knownSeals = {}
-    for _, def in ipairs(SEALS) do
-        local known = C.IsSpellKnownByName(def.name)
-        if known then
-            table.insert(state.knownSeals, {
-                name = def.name,
-                short = def.short,
-                dur = def.dur,
-                color = def.color,
-                spellID = known.spellID,
-                icon = known.icon or def.fallbackIcon,
-            })
-        end
+-- Dynamic list of learned buffs required in Blizzard Cooldown Manager Tracked Buffs
+function P:GetRequiredTrackedBuffs()
+    local list = {}
+    if IsUWActive() then table.insert(list, "Unsealed Wrath") end
+    if state.hsKnown and IsHSTrackerActive() then table.insert(list, "Holy Shield") end
+    if state.holyKnown and IsHolyActive() then
+        if C.IsSpellKnownByName("Infusion of Light") then table.insert(list, "Infusion of Light") end
+        if C.IsSpellKnownByName("Light's Vigil") then table.insert(list, "Light's Vigil") end
+        if C.IsSpellKnownByName("Divine Favor") then table.insert(list, "Divine Favor") end
     end
-
-    state.knownAuras = {}
-    for _, def in ipairs(AURAS) do
-        local known = C.IsSpellKnownByName(def.name)
-        if known then
-            table.insert(state.knownAuras, {
-                name = def.name,
-                short = def.short,
-                color = def.color,
-                spellID = known.spellID,
-                icon = known.icon or def.fallbackIcon,
-            })
-        end
-    end
-    -- Also capture any WoW Forever renamed/merged Resistance Aura not explicitly listed
-    if #state.knownAuras > 0 then
-        local seen = {}
-        for _, a in ipairs(state.knownAuras) do seen[a.name] = true end
-        for name, entry in pairs(C.knownByName) do
-            if (not seen[name]) and (not entry.isPassive) and name:find("Aura") and not name:find("Mastery") then
-                table.insert(state.knownAuras, {
-                    name = name,
-                    short = name:gsub(" Aura", ""):sub(1, 6),
-                    color = THEME.gold,
-                    spellID = entry.spellID,
-                    icon = entry.icon or 134400,
-                })
-                seen[name] = true
-            end
-        end
-    end
-
-    state.knownBlessings = {}
-    for _, def in ipairs(BLESSINGS) do
-        local known = C.IsSpellKnownByName(def.name)
-        if known then
-            table.insert(state.knownBlessings, {
-                name = def.name,
-                short = def.short,
-                color = def.color,
-                spellID = known.spellID,
-                icon = known.icon or def.fallbackIcon,
-            })
-        end
-    end
-
-    -- Detect key WoW Forever talents
-    state.hasUnsealedWrath = C.HasTalentByName("Unsealed Wrath")
-    state.hasShieldsworn = C.HasTalentByName("Shieldsworn")
-
-    -- Auto-pick sensible defaults for preferred spells if unset or no longer known
-    local cdb = GetCharDB()
-    local function EnsureValidPref(key, list, preferOrder)
-        local cur = cdb[key]
-        if cur then
-            for _, item in ipairs(list) do
-                if item.name == cur then return item.name end
-            end
-        end
-        if preferOrder then
-            for _, pname in ipairs(preferOrder) do
-                for _, item in ipairs(list) do
-                    if item.name == pname then
-                        cdb[key] = item.name
-                        return item.name
-                    end
-                end
-            end
-        end
-        if list[1] then
-            cdb[key] = list[1].name
-            return list[1].name
-        end
-        cdb[key] = nil
-        return nil
-    end
-
-    local sealPref = (state.spec == "Protection") and { "Seal of Fury", "Seal of Righteousness" }
-        or (state.spec == "Holy") and { "Seal of Wisdom", "Seal of Light", "Seal of Righteousness" }
-        or { "Seal of Command", "Seal of Righteousness" }
-    EnsureValidPref("preferredSeal", state.knownSeals, sealPref)
-
-    -- Pick a different twist seal automatically if Unsealed Wrath / 2+ seals known
-    local curTwist = cdb.twistSeal
-    local twistValid = false
-    if curTwist and curTwist ~= cdb.preferredSeal then
-        for _, s in ipairs(state.knownSeals) do
-            if s.name == curTwist then twistValid = true; break end
-        end
-    end
-    if not twistValid then
-        cdb.twistSeal = nil
-        for _, s in ipairs(state.knownSeals) do
-            if s.name ~= cdb.preferredSeal then
-                cdb.twistSeal = s.name
-                break
-            end
-        end
-    end
-
-    local auraPref = (state.spec == "Holy") and { "Concentration Aura", "Devotion Aura" }
-        or (state.spec == "Protection") and { "Devotion Aura", "Retribution Aura" }
-        or { "Retribution Aura", "Sanctity Aura", "Devotion Aura" }
-    EnsureValidPref("preferredAura", state.knownAuras, auraPref)
-
-    local blessPref = (state.spec == "Holy") and { "Blessing of Wisdom", "Blessing of Kings" }
-        or (state.spec == "Protection") and { "Blessing of Sanctuary", "Blessing of Kings", "Blessing of Might" }
-        or { "Blessing of Might", "Blessing of Kings" }
-    EnsureValidPref("preferredBlessing", state.knownBlessings, blessPref)
-
-    -- Build spec-ordered known cooldown spells (up to 7 slots, avoiding Cleanse+Purify duplicate
-    -- and skipping the spell already mounted on the top-right spec cap medallion!)
-    state.cdSpells = {}
-    state.rightCapSpellName = nil
-    if state.spec == "Protection" then
-        if C.IsSpellKnownByName("Holy Shield") then
-            state.rightCapSpellName = "Holy Shield"
-        end
-    elseif state.spec == "Holy" then
-        if C.IsSpellKnownByName("Light's Vigil") then
-            state.rightCapSpellName = "Light's Vigil"
-        elseif C.IsSpellKnownByName("Holy Shock") then
-            state.rightCapSpellName = "Holy Shock"
-        end
-    end
-
-    local rawList = CD_LISTS[state.spec] or CD_LISTS.Retribution
-    local hasCleanse = C.IsSpellKnownByName("Cleanse") ~= nil
-    for _, spellName in ipairs(rawList) do
-        if (spellName == "Purify" and hasCleanse) or (state.rightCapSpellName and spellName == state.rightCapSpellName) then
-            -- Skip Purify when Cleanse supersedes it, and don't duplicate the top-right cap spell
-        else
-            local known = C.IsSpellKnownByName(spellName)
-            if known and #state.cdSpells < 7 then
-                table.insert(state.cdSpells, known)
-            end
-        end
-    end
-end
-
-local function FindEntry(list, name)
-    if not name then return nil end
-    for _, item in ipairs(list) do
-        if item.name == name then return item end
-    end
-    return nil
+    return list
 end
 
 -- =========================================================================
--- Hybrid Buff / Aura / Spellcast Sync
+-- Spellbook / Talent / Weapon Speed Refresh
 -- =========================================================================
-local function SyncAuraFromStanceBar()
-    local active = C.GetActiveStanceAura()
-    state.activeAura = active
+local function RefreshKnown()
+    state.hasUWTalent = C.HasTalentByName("Unsealed Wrath")
+    state.hsKnown = C.IsSpellKnownByName("Holy Shield") ~= nil
+    state.holyKnown = C.IsSpellKnownByName("Holy Shock") ~= nil
+    state.howKnown = C.IsSpellKnownByName("Hammer of Wrath") ~= nil
+    local baseSpd = C.GetBaseWeaponSpeed(16)
+    if baseSpd then state.lastKnownBaseSpeed = baseSpd end
 end
 
-local function SyncBuffsOutOfCombat()
+-- =========================================================================
+-- OOC Aura Scan + In-Combat Cooldown Manager Reader (NO GUESSING!)
+-- =========================================================================
+local function ScanOutOfCombatBuffs()
     if InCombatLockdown() then return end
     local buffs, hadSecret = C.ScanUnitBuffs("player")
     if hadSecret then return end
-
     local now = GetTime()
+    local db = GetDB()
 
-    -- Seals
-    local foundSeal = nil
+    -- Active Seal
+    local foundSeal
     for _, s in ipairs(SEALS) do
         local b = buffs[s.name]
         if b then
-            foundSeal = s.name
-            local dur = (b.duration and b.duration > 0) and b.duration or state.sealCacheDur[s.name] or s.dur
-            state.sealCacheDur[s.name] = dur
+            foundSeal = b
             state.activeSeal = s.name
-            state.sealDuration = dur
-            if b.expirationTime and b.expirationTime > 0 then
-                state.sealExpires = b.expirationTime
-                state.sealStart = b.expirationTime - dur
-            else
-                state.sealStart = now
-                state.sealExpires = now + dur
+            if b.duration and b.duration > 0 and b.expirationTime and b.expirationTime > now then
+                state.sealDur = b.duration
+                state.sealEnd = b.expirationTime
+                state.sealStart = b.expirationTime - b.duration
             end
             break
         end
     end
     if not foundSeal then
         state.activeSeal = nil
-        state.sealExpires = 0
+        state.sealEnd = 0
+        state.lowWarned = false
     end
 
-    -- Self Blessing
-    state.hasSelfBlessing = false
-    state.activeBlessing = nil
-    for _, bl in ipairs(BLESSINGS) do
-        if buffs[bl.name] or buffs["Greater " .. bl.name] then
-            state.hasSelfBlessing = true
-            state.activeBlessing = bl.name
+    -- Unsealed Wrath Echo buff ("Echo of Command", "Echo of Righteousness", etc.)
+    local foundEcho = false
+    for bName, bData in pairs(buffs) do
+        if bName:find("Echo of ", 1, true) then
+            foundEcho = true
+            state.echoReadable = true
+            state.echoActive = true
+            local sKey = bName:gsub("Echo of ", "Seal of ")
+            if not SEAL_BY_NAME[sKey] and bName:find("Crusader") then
+                sKey = "Seal of the Crusader"
+            end
+            state.echoSeal = SEAL_BY_NAME[sKey] and sKey or state.activeSeal
+            state.echoStacks = math.min(3, (bData.stacks and bData.stacks > 0) and bData.stacks or 1)
+            state.echoEnd = (bData.expirationTime and bData.expirationTime > 0) and bData.expirationTime or 0
             break
         end
     end
-
-    -- Righteous Fury
-    local rf = buffs["Righteous Fury"]
-    if rf then
-        state.hasRighteousFury = true
-        state.rfExpires = (rf.expirationTime and rf.expirationTime > 0) and rf.expirationTime or (now + 1800)
-    else
-        state.hasRighteousFury = false
-        state.rfExpires = 0
+    if not foundEcho then
+        state.echoReadable = true
+        state.echoActive = false
+        state.echoStacks = 0
+        state.echoSeal = nil
+        state.echoEnd = 0
     end
 
-    -- Holy Shield
+    -- Holy Shield (also learns real duration when cast OOC!)
     local hs = buffs["Holy Shield"]
     if hs then
         state.hsActive = true
-        state.hsDuration = (hs.duration and hs.duration > 0) and hs.duration or 10
-        state.hsExpires = (hs.expirationTime and hs.expirationTime > 0) and hs.expirationTime or (now + state.hsDuration)
-        state.hsStart = state.hsExpires - state.hsDuration
+        if hs.duration and hs.duration > 1 then
+            db.learnedDur.HolyShield = hs.duration
+            state.hsDur = hs.duration
+        end
+        state.hsEnd = (hs.expirationTime and hs.expirationTime > 0) and hs.expirationTime or (now + state.hsDur)
+        state.hsStart = state.hsEnd - state.hsDur
         state.hsCharges = (hs.stacks and hs.stacks > 0) and hs.stacks or 4
     else
         state.hsActive = false
         state.hsCharges = 0
     end
 
-    -- Redoubt
-    local rd = buffs["Redoubt"]
-    if rd then
-        state.redoubtActive = true
-        state.redoubtExpires = (rd.expirationTime and rd.expirationTime > 0) and rd.expirationTime or (now + 10)
-        state.redoubtCharges = (rd.stacks and rd.stacks > 0) and rd.stacks or 5
+    -- Infusion of Light / Divine Favor / Light's Vigil
+    local inf = buffs["Infusion of Light"]
+    if inf then
+        state.infActive = true
+        if inf.duration and inf.duration > 1 then db.learnedDur.Infusion = inf.duration end
+        state.infEnd = (inf.expirationTime and inf.expirationTime > 0) and inf.expirationTime or (now + (db.learnedDur.Infusion or 15))
+        state.infStart = state.infEnd - (db.learnedDur.Infusion or 15)
     else
-        state.redoubtActive = false
-        state.redoubtCharges = 0
+        state.infActive = false
     end
 
-    -- Vengeance
-    local vg = buffs["Vengeance"]
-    if vg then
-        state.vengeanceStacks = (vg.stacks and vg.stacks > 0) and vg.stacks or 1
-        state.vengeanceExpires = (vg.expirationTime and vg.expirationTime > 0) and vg.expirationTime or (now + 30)
+    local df = buffs["Divine Favor"]
+    if df then
+        state.dfActive = true
+        state.dfEnd = (df.expirationTime and df.expirationTime > 0) and df.expirationTime or (now + 15)
     else
-        state.vengeanceStacks = 0
-        state.vengeanceExpires = 0
+        state.dfActive = false
     end
 
-    -- Infusion of Light
-    local iof = buffs["Infusion of Light"]
-    if iof then
-        state.infusionActive = true
-        state.infusionExpires = (iof.expirationTime and iof.expirationTime > 0) and iof.expirationTime or (now + 15)
-        state.infusionStart = state.infusionExpires - 15
-    else
-        state.infusionActive = false
+    -- Buff Reminders check (recognizes Greater Blessings & another Paladin's aura!)
+    local spec = ResolveReminderSpec()
+    local targetBless = db.brBlessing
+    if not targetBless or targetBless == "DEFAULT" then
+        targetBless = (spec == "Protection") and "Blessing of Kings" or ((spec == "Holy") and "Blessing of Wisdom" or "Blessing of Might")
     end
+    local blEntry
+    for _, b in ipairs(BLESSING_LIST) do
+        if b.value == targetBless then blEntry = b; break end
+    end
+    local checkNames = { targetBless }
+    if blEntry and blEntry.greater then table.insert(checkNames, blEntry.greater) end
+    state.hasAnyBlessing = C.HasAnyBuffName(buffs, checkNames) ~= nil
 
-    -- Divine Favor
-    state.divineFavorActive = buffs["Divine Favor"] ~= nil
+    local activeAura = C.GetActiveStanceAura()
+    state.hasRetAura = (activeAura and activeAura.name == "Retribution Aura") or (buffs["Retribution Aura"] ~= nil)
+    state.hasRF = buffs["Righteous Fury"] ~= nil
+end
 
-    -- Check Echo buffs directly out of combat (Unsealed Wrath: "Echo of Command", etc.)
-    local foundEcho = false
-    for bName, bData in pairs(buffs) do
-        if bName:find("Echo of ", 1, true) then
-            foundEcho = true
-            local sPart = bName:gsub("Echo of ", "Seal of ")
-            if not SEAL_BY_NAME[sPart] then
-                if bName:find("Crusader") then sPart = "Seal of the Crusader" end
+local function ReadCombatTrackedBuffs(now)
+    local db = GetDB()
+    -- Unsealed Wrath live combat reader (NO GUESSING if not tracked!)
+    if IsUWActive() then
+        local info = CM:ReadTrackedBuff("Unsealed Wrath")
+        if info.tracked then
+            state.echoReadable = true
+            state.echoActive = info.active
+            if info.active then
+                if info.stacks ~= nil then
+                    state.echoStacks = math.min(3, info.stacks)
+                elseif info.rawStacks == nil then
+                    state.echoStacks = 1
+                end
+                if info.startTime and info.duration and info.duration > 0 then
+                    state.echoEnd = info.startTime + info.duration
+                end
+                if not state.echoSeal then state.echoSeal = state.activeSeal end
+            else
+                state.echoStacks = 0
+                state.echoSeal = nil
+                state.echoEnd = 0
             end
-            state.echoSeal = SEAL_BY_NAME[sPart] and sPart or state.activeSeal
-            state.echoCount = (bData.stacks and bData.stacks > 0) and bData.stacks or 1
-            state.echoExpires = (bData.expirationTime and bData.expirationTime > 0) and bData.expirationTime or (now + 15)
-            break
+        else
+            -- Never guess in combat!
+            state.echoReadable = false
         end
     end
-    if not foundEcho and state.echoExpires < now then
-        state.echoCount = 0
-        state.echoSeal = nil
-    end
 
-    SyncAuraFromStanceBar()
-end
-
-local function RefreshWeaponSpeed()
-    if UnitAttackSpeed then
-        local ok, mainSpeed = pcall(UnitAttackSpeed, "player")
-        mainSpeed = ok and C.SafeNumber(mainSpeed) or nil
-        if mainSpeed and mainSpeed > 0.4 then
-            state.swingDuration = mainSpeed
+    -- Holy Shield live combat reader
+    if IsHSTrackerActive() then
+        local info = CM:ReadTrackedBuff("Holy Shield")
+        if info.tracked then
+            state.hsActive = info.active
+            if info.active then
+                if info.stacks ~= nil then state.hsCharges = info.stacks end
+                if info.startTime and info.duration and info.duration > 0 then
+                    state.hsStart = info.startTime
+                    state.hsDur = info.duration
+                    state.hsEnd = info.startTime + info.duration
+                end
+            else
+                state.hsCharges = 0
+            end
         end
     end
-end
 
--- Secret-value safe player cast/channel bar sync
-local function SyncPlayerCast(isChannel)
-    local name, texture, startMS, endMS
-    local channelFlag = false
-
-    local function TryRead(fn, flag)
-        if not fn then return false end
-        local ok, n, _, tex, sMS, eMS = pcall(fn, "player")
-        if not ok or n == nil or C.IsSecret(n) or C.IsSecret(sMS) or C.IsSecret(eMS) then
-            return false
+    -- Holy buffs live combat reader
+    if IsHolyActive() then
+        local inf = CM:ReadTrackedBuff("Infusion of Light")
+        if inf.tracked then
+            state.infActive = inf.active
+            if inf.active and inf.startTime and inf.duration and inf.duration > 0 then
+                state.infStart = inf.startTime
+                state.infEnd = inf.startTime + inf.duration
+            end
         end
-        local s = C.SafeNumber(sMS)
-        local e = C.SafeNumber(eMS)
-        if s and e and e > s then
-            name = C.SafeString(n)
-            texture = (not C.IsSecret(tex)) and tex or nil
-            startMS = s
-            endMS = e
-            channelFlag = flag
-            return true
+        local df = CM:ReadTrackedBuff("Divine Favor")
+        if df.tracked then
+            state.dfActive = df.active
+            if df.active and df.startTime and df.duration and df.duration > 0 then
+                state.dfEnd = df.startTime + df.duration
+            end
         end
-        return false
-    end
-
-    local found = false
-    if isChannel == true then
-        found = TryRead(UnitChannelInfo, true)
-    elseif isChannel == false then
-        found = TryRead(UnitCastingInfo, false)
-    else
-        found = TryRead(UnitCastingInfo, false) or TryRead(UnitChannelInfo, true)
-    end
-
-    if found then
-        state.castActive = true
-        state.castIsChannel = channelFlag
-        state.castName = name
-        state.castIcon = texture
-        state.castStart = startMS / 1000
-        state.castEnd = endMS / 1000
-        HUD:SetCasting(true)
-    else
-        local wasActive = state.castActive
-        state.castActive = false
-        state.castIsChannel = false
-        state.castName = nil
-        state.castIcon = nil
-        state.castStart = 0
-        state.castEnd = 0
-        HUD:SetCasting(false)
-        -- In Classic/Forever finishing or stopping a cast clears swing until next real PLAYER_SWING
-        if wasActive then
-            state.swingLastEnd = 0
+        local lv = CM:ReadTrackedBuff("Light's Vigil")
+        if lv.tracked and lv.active and lv.startTime and lv.duration and lv.duration > 0 then
+            state.vigilActive = true
+            state.vigilStart = lv.startTime
+            state.vigilEnd = lv.startTime + lv.duration
+        elseif lv.tracked and not lv.active and state.vigilEnd < now then
+            state.vigilActive = false
         end
     end
 end
 
-local function OnPlayerSpellSucceeded(spellID)
+local function OnSpellSucceeded(spellID)
     local name = C.GetSpellName(spellID) or C.knownByID[spellID]
     if not name then return end
     local now = GetTime()
+    local db = GetDB()
 
-    -- Track mana spend for Holy 5-second rule rhythm ONLY when the spell actually costs mana
-    -- (0-mana toggles like Paladin Auras never trigger FSR or any timer!)
-    if C.SpellCostsMana(spellID) then
-        state.lastManaCast = now
-    end
-
-    -- Seal cast / swap!
     local sealDef = SEAL_BY_NAME[name]
     if sealDef then
-        -- Unsealed Wrath: switching to a DIFFERENT seal clears/unleashes stored Echoes on next swing
-        if state.activeSeal and state.activeSeal ~= name and state.echoCount > 0 then
-            state.echoCount = 0
-            state.echoSeal = nil
-            state.echoExpires = 0
-        end
-        local dur = state.sealCacheDur[name] or sealDef.dur or 30
+        local r, g, b = GetSealColor(name)
         state.activeSeal = name
         state.sealStart = now
-        state.sealDuration = dur
-        state.sealExpires = now + dur
+        state.sealDur = sealDef.dur or 30
+        state.sealEnd = now + state.sealDur
+        state.lowWarned = false
+        TriggerWingFlare(r, g, b, 0.78)
+        HUD:WakeUpdate()
         return
     end
 
-    -- Righteous Fury
-    if name == "Righteous Fury" then
-        state.hasRighteousFury = true
-        state.rfExpires = now + 1800
-        return
-    end
-
-    -- Holy Shield
     if name == "Holy Shield" then
+        local dur = db.learnedDur.HolyShield or 10
         state.hsActive = true
         state.hsStart = now
-        state.hsDuration = 10
-        state.hsExpires = now + 10
+        state.hsDur = dur
+        state.hsEnd = now + dur
         state.hsCharges = 4
-        return
-    end
-
-    -- Blessings (if self-cast or no target)
-    for _, bl in ipairs(BLESSINGS) do
-        if name == bl.name then
-            if (not UnitExists("target")) or UnitIsUnit("target", "player") then
-                state.hasSelfBlessing = true
-                state.activeBlessing = name
-            end
-            return
-        end
-    end
-
-    -- Holy: Light's Vigil & Oath of Light & Divine Favor
-    if name == "Light's Vigil" then
+        TriggerWingFlare(0.46, 0.84, 1.0, 0.85)
+        HUD:WakeUpdate()
+    elseif name == "Light's Vigil" then
+        local dur = db.learnedDur.Vigil or 30
         state.vigilActive = true
         state.vigilStart = now
-        state.vigilExpires = now + 30
-        return
-    end
-
-    if name == "Holy Shock" and state.vigilActive then
-        -- Consumes Light's Vigil if cast on the Vigil target (approximate cleanly)
+        state.vigilEnd = now + dur
+        TriggerWingFlare(0.56, 0.88, 1.0, 0.90)
+        HUD:WakeUpdate()
+    elseif name == "Holy Shock" and state.vigilActive then
         state.vigilActive = false
-        state.vigilExpires = 0
-        return
-    end
-
-    if name == "Oath of Light" then
-        state.oathActive = true
-        local tName = UnitExists("target") and UnitName("target") or nil
-        if tName and not C.IsSecret(tName) then
-            state.oathTarget = C.SafeString(tName)
-        else
-            state.oathTarget = "Ally"
-        end
-        return
-    end
-
-    if name == "Divine Favor" then
-        state.divineFavorActive = true
-        return
-    end
-
-    if state.divineFavorActive and (name == "Holy Light" or name == "Flash of Light" or name == "Holy Shock") then
-        state.divineFavorActive = false
-    end
-
-    if state.infusionActive and name == "Holy Light" then
-        state.infusionActive = false
-    end
-end
-
--- Record a real white melee swing from server-authoritative PLAYER_SWING
--- (resets swing timer + builds Unsealed Wrath Echoes!)
-local function OnWhiteSwingHit(didLand, exactDuration)
-    local now = GetTime()
-    if exactDuration and exactDuration > 0 then
-        state.swingDuration = exactDuration
-    else
-        RefreshWeaponSpeed()
-    end
-    state.swingStart = now
-    state.swingLastEnd = now + state.swingDuration
-
-    local db = GetDB()
-    if didLand and state.hasUnsealedWrath and db.estimateEchoes and state.activeSeal then
-        if state.echoSeal == state.activeSeal and state.echoExpires > now then
-            state.echoCount = math.min(3, state.echoCount + 1)
-        else
-            state.echoSeal = state.activeSeal
-            state.echoCount = 1
-        end
-        state.echoExpires = now + 15
+        state.vigilEnd = 0
+    elseif name == "Divine Favor" then
+        state.dfActive = true
+        state.dfEnd = now + (db.learnedDur.DivineFavor or 15)
+        TriggerWingFlare(1.00, 0.96, 0.65, 1.0)
+        HUD:WakeUpdate()
+    elseif name == "Hammer of Wrath" then
+        TriggerWingFlare(1.00, 0.84, 0.24, 0.85)
+    elseif name == "Righteous Fury" then
+        state.hasRF = true
+        P:UpdateReminders()
     end
 end
 
@@ -679,1184 +543,894 @@ function P:Init(anchor)
     self.root = CreateFrame("Frame", "JimJimHUDPaladinFrame", anchor)
     self.root:SetAllPoints(anchor)
 
-    local radius = JimJimHUDDB.arcRadius or 155
-
-    -- 0. Edge-Aligned Angelic Wings Art Layer (strictly outside arcs; no top crest!)
-    local wingL = self.root:CreateTexture(nil, "BACKGROUND", nil, -5)
+    -- 0. Edge-Aligned Angel Wings & Celestial Proc-Flare Layer (KEPT!)
+    local wingL = self.root:CreateTexture(nil, "BACKGROUND", nil, -4)
     wingL:SetTexture(HUD.MEDIA_PATH .. "Paladin\\PaladinWingLeft")
-    wingL:SetAlpha(0.85)
+    wingL:SetAlpha(0)
     self.wingLeft = wingL
 
-    local wingR = self.root:CreateTexture(nil, "BACKGROUND", nil, -5)
+    local wingR = self.root:CreateTexture(nil, "BACKGROUND", nil, -4)
     wingR:SetTexture(HUD.MEDIA_PATH .. "Paladin\\PaladinWingRight")
-    wingR:SetAlpha(0.85)
+    wingR:SetAlpha(0)
     self.wingRight = wingR
-    self.wingPhase = 0
 
-    -- 1. Left Primary Curved Arc: Active Seal Duration Timer
-    self.sealArc = AE:CreateCurvedArc(self.root, {
-        name = "JJHPallySealArc",
-        side = "LEFT",
-        radius = radius,
-        thickness = 18,
-        topDeg = 138,
-        botDeg = 222,
-        segments = 64,
-        fillDirection = "BOTTOM_TO_TOP",
-        fillColor = THEME.goldDeep,
-        fillColorEnd = THEME.light,
-        trackColor = THEME.obsidian,
-        trimColor = THEME.trimGold,
-        showSpark = true,
-    })
+    -- 1. Sleek Seal Timer Arc (+ optional mirror for BOTH sides mode)
+    self.sealArc = AE:CreateSleekArc(self.root, { name = "JJHPalSealArc", position = "LEFT", radius = 148, thickness = 15, color = { 1, 0.82, 0.24 } })
+    self.sealArc:CreateSquarePips(3, 9)
+    self.sealArc:Hide()
 
-    -- 2. Right Primary Curved Arc: Spec-Adaptive (Swing / Holy Shield / Holy Proc & 5s Rule)
-    self.rightArc = AE:CreateCurvedArc(self.root, {
-        name = "JJHPallyRightArc",
-        side = "RIGHT",
-        radius = radius,
-        thickness = 18,
-        topDeg = 42,
-        botDeg = -42,
-        segments = 64,
-        fillDirection = "BOTTOM_TO_TOP",
-        fillColor = THEME.goldDeep,
-        fillColorEnd = THEME.light,
-        trackColor = THEME.obsidian,
-        trimColor = THEME.trimGold,
-        showSpark = true,
-    })
-    -- Up to 4 inner gem sockets (shows 3 for Ret Unsealed Wrath Echoes, 4 for Prot Holy Shield Charges!)
-    self.rightArc:CreatePipArc(4, 29, 20)
+    self.sealArcMirror = AE:CreateSleekArc(self.root, { name = "JJHPalSealArcMirror", position = "RIGHT", radius = 148, thickness = 15, color = { 1, 0.82, 0.24 } })
+    self.sealArcMirror:SetPartsShown(true, false, false)
+    self.sealArcMirror:Hide()
 
-    -- 3. Actionable Alert Banner (below the Buff & Aura Dock; top spec pill removed)
-    local alert = CreateFrame("Frame", "JJHPallyAlertBanner", self.root, C.BACKDROP_TEMPLATE)
-    alert:SetSize(250, 26)
-    alert:SetPoint("TOP", self.root, "TOP", 0, -66)
-    C.ApplyBlizzardBackdrop(alert, 0.92, THEME.crimson, false)
-    local alertFS = alert:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    alertFS:SetPoint("CENTER")
-    alertFS:SetTextColor(1.0, 0.95, 0.82)
-    alert.text = alertFS
-    alert:Hide()
-    self.alertBanner = alert
+    -- Optional Echo Icon (Horizontal beside Seal icon or Vertical above it)
+    local echoF = CreateFrame("Frame", "JJHPalEchoIcon", self.sealArc.iconFrame)
+    echoF:SetSize(36, 36)
+    echoF:Hide()
+    local eBg = echoF:CreateTexture(nil, "BACKGROUND"); eBg:SetAllPoints(); eBg:SetColorTexture(0.04, 0.04, 0.06, 0.92)
+    local eIc = echoF:CreateTexture(nil, "ARTWORK"); eIc:SetPoint("TOPLEFT", 2, -2); eIc:SetPoint("BOTTOMRIGHT", -2, 2); eIc:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    local eBdr = echoF:CreateTexture(nil, "OVERLAY"); eBdr:SetPoint("TOPLEFT"); eBdr:SetPoint("BOTTOMRIGHT"); eBdr:SetColorTexture(0, 0, 0, 0)
+    local eCD = CreateFrame("Cooldown", nil, echoF, "CooldownFrameTemplate")
+    eCD:SetPoint("TOPLEFT", 2, -2); eCD:SetPoint("BOTTOMRIGHT", -2, 2); eCD:SetSwipeColor(0, 0, 0, 0.66); eCD:SetHideCountdownNumbers(true)
+    local eNum = echoF:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    eNum:SetPoint("CENTER"); eNum:SetShadowOffset(1, -1); eNum:SetShadowColor(0, 0, 0, 0.95)
+    echoF.icon = eIc; echoF.cooldown = eCD; echoF.numText = eNum
+    self.echoFrame = echoF
 
-    -- 4. Clickable Interactive Medallions
-    -- Arc Caps: Seal (+ Ret Twist Seal) on left, Spec Mechanic (Swing/Holy Shield/Vigil) on right
-    -- Top-Center Buff & Aura Dock: static status/toggle buttons (Aura, Blessing, Spec Utility)
-    self.flyout = SB:CreatePickerFlyout("JJHPallyFlyout")
+    -- Switch Seal Call + Weapon Speed Recommendation Line
+    local callFrame = CreateFrame("Frame", nil, self.sealArc)
+    callFrame:SetSize(220, 40)
+    callFrame:SetPoint("BOTTOM", self.sealArc.iconFrame, "TOP", 0, 22)
+    local callText = callFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    callText:SetPoint("BOTTOM", 0, 14)
+    callText:SetShadowOffset(1, -1); callText:SetShadowColor(0, 0, 0, 0.95)
+    local wepText = callFrame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    wepText:SetPoint("TOP", callText, "BOTTOM", 0, -2)
+    wepText:SetShadowOffset(1, -1); wepText:SetShadowColor(0, 0, 0, 0.95)
+    callFrame.callText = callText; callFrame.wepText = wepText
+    callFrame:Hide()
+    self.uwCallFrame = callFrame
 
-    self.sealBtn = SB:CreateMedallion(self.root, "JJHPallySealBtn", 42, THEME.gold, PAL_RING)
-    self.twistBtn = SB:CreateMedallion(self.root, "JJHPallyTwistBtn", 30, THEME.light, PAL_RING)
-    self.rightCapBtn = SB:CreateMedallion(self.root, "JJHPallyRightCapBtn", 42, THEME.gold, PAL_RING)
-    self.auraBtn = SB:CreateMedallion(self.root, "JJHPallyAuraBtn", 32, THEME.gold, PAL_RING)
-    self.blessBtn = SB:CreateMedallion(self.root, "JJHPallyBlessBtn", 32, THEME.light, PAL_RING)
-    self.utilBtn = SB:CreateMedallion(self.root, "JJHPallyUtilBtn", 32, THEME.holy, PAL_RING)
+    -- 2. Holy Shield Sleek Arc (Protection)
+    self.hsArc = AE:CreateSleekArc(self.root, { name = "JJHPalHSArc", position = "RIGHT", radius = 148, thickness = 15, color = { 0.42, 0.84, 1.00 } })
+    self.hsArc:CreateSquarePips(4, 8)
+    self.hsArc:Hide()
 
-    -- 6. Bottom Curved Cooldown Crescent (up to 7 clickable known-spell medallions)
-    self.cdButtons = {}
-    for i = 1, 7 do
-        local b = SB:CreateMedallion(self.root, "JJHPallyCDBtn" .. i, 34, THEME.gold, PAL_RING)
+    -- 3. Holy Support Sleek Arcs (Infusion of Light & Light's Vigil)
+    self.infArc = AE:CreateSleekArc(self.root, { name = "JJHPalInfArc", position = "TOP", radius = 148, thickness = 14, color = { 1.00, 0.90, 0.56 } })
+    self.infArc:Hide()
+    self.vigilArc = AE:CreateSleekArc(self.root, { name = "JJHPalVigilArc", position = "RIGHT", radius = 148, thickness = 14, color = { 0.42, 0.84, 1.00 } })
+    self.vigilArc:Hide()
+
+    -- Divine Favor proc icon
+    local dfF = CreateFrame("Frame", "JJHPalDivineFavorIcon", self.root)
+    dfF:SetSize(38, 38)
+    dfF:Hide()
+    local dfGlow = dfF:CreateTexture(nil, "BACKGROUND", nil, -1)
+    dfGlow:SetTexture(HUD.MEDIA_PATH .. "RingGlow"); dfGlow:SetBlendMode("ADD"); dfGlow:SetPoint("CENTER"); dfGlow:SetSize(72, 72); dfGlow:SetVertexColor(1.0, 0.90, 0.36)
+    local dfIc = dfF:CreateTexture(nil, "ARTWORK"); dfIc:SetAllPoints(); dfIc:SetTexture("Interface\\Icons\\Spell_Holy_Heal"); dfIc:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    local dfNum = dfF:CreateFontString(nil, "OVERLAY", "GameFontHighlight"); dfNum:SetPoint("CENTER"); dfNum:SetShadowOffset(1, -1)
+    dfF.glow = dfGlow; dfF.icon = dfIc; dfF.numText = dfNum
+    self.dfFrame = dfF
+
+    -- 4. Hammer of Wrath Execute Icon
+    local howF = CreateFrame("Frame", "JJHPalHoWIcon", self.root)
+    howF:SetSize(38, 38)
+    howF:Hide()
+    local howGlow = howF:CreateTexture(nil, "BACKGROUND", nil, -1)
+    howGlow:SetTexture(HUD.MEDIA_PATH .. "RingGlow"); howGlow:SetBlendMode("ADD"); howGlow:SetPoint("CENTER"); howGlow:SetSize(78, 78); howGlow:SetVertexColor(1.0, 0.82, 0.24)
+    local howIc = howF:CreateTexture(nil, "ARTWORK"); howIc:SetAllPoints(); howIc:SetTexture("Interface\\Icons\\Ability_ThunderClap"); howIc:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    local howCD = CreateFrame("Cooldown", nil, howF, "CooldownFrameTemplate"); howCD:SetAllPoints(); howCD:SetSwipeColor(0, 0, 0, 0.7); howCD:SetHideCountdownNumbers(false)
+    howF.glow = howGlow; howF.icon = howIc; howF.cooldown = howCD
+    self.howFrame = howF
+
+    -- 5. Clean Out-of-Combat Clickable Buff Reminders (protected by [combat] hide; show!)
+    local remRoot = CreateFrame("Frame", "JJHPalReminders", UIParent, "SecureHandlerStateTemplate")
+    remRoot:SetSize(136, 44)
+    remRoot:SetPoint("CENTER", UIParent, "CENTER", 0, 178)
+    remRoot:SetFrameStrata("LOW")
+    if RegisterStateDriver then
+        RegisterStateDriver(remRoot, "visibility", "[combat] hide; show")
+    end
+    self.reminderRoot = remRoot
+    self.reminderBtns = {}
+    for i = 1, 3 do
+        local b = CreateFrame("Button", "JJHPalRemBtn" .. i, remRoot, "SecureActionButtonTemplate")
+        b:SetSize(38, 38)
+        b:RegisterForClicks("LeftButtonUp")
+        local bg = b:CreateTexture(nil, "BACKGROUND"); bg:SetPoint("TOPLEFT", -1, 1); bg:SetPoint("BOTTOMRIGHT", 1, -1); bg:SetColorTexture(1.0, 0.82, 0.30, 0.9)
+        local ic = b:CreateTexture(nil, "ARTWORK"); ic:SetAllPoints(); ic:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+        b.icon = ic
+        b:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(self.buffTitle or "Buff Reminder", 1, 0.88, 0.42)
+            GameTooltip:AddLine("Click to cast.", 0.85, 0.85, 0.85)
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
         b:Hide()
-        self.cdButtons[i] = b
+        self.reminderBtns[i] = b
     end
 
-    -- 7. Event Frame
+    -- Oath of Light party frame overlay pool (OOC clickable, combat-hidden via state driver)
+    self.oathRoot = CreateFrame("Frame", "JJHPalOathRoot", UIParent, "SecureHandlerStateTemplate")
+    self.oathRoot:SetAllPoints(UIParent)
+    if RegisterStateDriver then
+        RegisterStateDriver(self.oathRoot, "visibility", "[combat] hide; show")
+    end
+    self.oathBtns = {}
+
+    -- Register Edit Mode Elements!
+    EM:RegisterElement("seal", {
+        frame = self.sealArc, label = "Seal timer", group = "seal", settingsTab = "seal",
+        getDefaultPos = function()
+            local db = GetDB()
+            if db.sealPos == "RIGHT" then return 82, 0
+            elseif db.sealPos == "TOP" then return 0, 86
+            else return -82, 0 end
+        end,
+        onEditToggle = function(active) state.editShown = active; P:RefreshPreviewVisibility() end,
+        onWheelScale = function(d) local db = GetDB(); db.timerSize = math.max(50, math.min(250, (db.timerSize or 100) + (d > 0 and 10 or -10))); P:ApplyLayout() end,
+    })
+    EM:RegisterElement("how", {
+        frame = self.howFrame, label = "Hammer of Wrath", group = "seal", settingsTab = "how",
+        getDefaultPos = function()
+            local db = GetDB()
+            return -108, (db.howPos == "BELOW") and -118 or 118
+        end,
+        onEditToggle = function(active) P:RefreshPreviewVisibility() end,
+    })
+    EM:RegisterElement("hs", {
+        frame = self.hsArc, label = "Holy Shield", group = "hs", settingsTab = "hs",
+        getDefaultPos = function() return 82, 0 end,
+        onEditToggle = function(active) P:RefreshPreviewVisibility() end,
+    })
+    EM:RegisterElement("infusion", {
+        frame = self.infArc, label = "Infusion of Light", group = "holy", settingsTab = "holy",
+        getDefaultPos = function() return 0, 86 end,
+        onEditToggle = function(active) P:RefreshPreviewVisibility() end,
+    })
+    EM:RegisterElement("vigil", {
+        frame = self.vigilArc, label = "Light's Vigil", group = "holy", settingsTab = "holy",
+        getDefaultPos = function() return 82, 0 end,
+        onEditToggle = function(active) P:RefreshPreviewVisibility() end,
+    })
+    EM:RegisterElement("divineFavor", {
+        frame = self.dfFrame, label = "Divine Favor", group = "holy", settingsTab = "holy",
+        getDefaultPos = function() return 0, 126 end,
+        onEditToggle = function(active) P:RefreshPreviewVisibility() end,
+    })
+    EM:RegisterElement("reminders", {
+        frame = self.reminderRoot, label = "Buff Reminders", group = nil, settingsTab = "reminders",
+        getDefaultPos = function() return 0, 178 end,
+        onEditToggle = function(active) P:UpdateReminders() end,
+    })
+
+    -- Events (zero forbidden events!)
     local ev = CreateFrame("Frame")
     ev:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
-    ev:RegisterUnitEvent("UNIT_SPELLCAST_START", "player")
-    ev:RegisterUnitEvent("UNIT_SPELLCAST_STOP", "player")
-    ev:RegisterUnitEvent("UNIT_SPELLCAST_FAILED", "player")
-    ev:RegisterUnitEvent("UNIT_SPELLCAST_INTERRUPTED", "player")
-    ev:RegisterUnitEvent("UNIT_SPELLCAST_DELAYED", "player")
-    ev:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_START", "player")
-    ev:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_STOP", "player")
-    ev:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_UPDATE", "player")
-    ev:RegisterUnitEvent("UNIT_ATTACK_SPEED", "player")
     ev:RegisterUnitEvent("UNIT_AURA", "player")
     ev:RegisterEvent("UPDATE_SHAPESHIFT_FORM")
-    ev:RegisterEvent("UPDATE_SHAPESHIFT_FORMS")
-    ev:RegisterEvent("PLAYER_ENTER_COMBAT")
-    ev:RegisterEvent("PLAYER_LEAVE_COMBAT")
-    ev:RegisterEvent("PLAYER_SWING")
     ev:RegisterEvent("PLAYER_TARGET_CHANGED")
-
+    ev:RegisterUnitEvent("UNIT_HEALTH", "target")
+    ev:RegisterEvent("GROUP_ROSTER_UPDATE")
+    ev:RegisterEvent("PLAYER_MOUNT_DISPLAY_CHANGED")
+    ev:RegisterEvent("PLAYER_ALIVE")
+    ev:RegisterEvent("PLAYER_UNGHOST")
     ev:SetScript("OnEvent", function(_, event, arg1, arg2, arg3)
-        if event == "UNIT_SPELLCAST_SUCCEEDED" then
-            if arg1 == "player" and arg3 then
-                OnPlayerSpellSucceeded(arg3)
+        if event == "UNIT_SPELLCAST_SUCCEEDED" and arg1 == "player" and arg3 then
+            OnSpellSucceeded(arg3)
+        elseif event == "UNIT_AURA" and arg1 == "player" then
+            if not InCombatLockdown() then
+                ScanOutOfCombatBuffs()
+                P:UpdateReminders()
             end
-        elseif event == "UNIT_SPELLCAST_START" or event == "UNIT_SPELLCAST_DELAYED" then
-            if arg1 == "player" then SyncPlayerCast(false) end
-        elseif event == "UNIT_SPELLCAST_CHANNEL_START" or event == "UNIT_SPELLCAST_CHANNEL_UPDATE" then
-            if arg1 == "player" then SyncPlayerCast(true) end
-        elseif event == "UNIT_SPELLCAST_STOP" or event == "UNIT_SPELLCAST_FAILED" or event == "UNIT_SPELLCAST_INTERRUPTED" or event == "UNIT_SPELLCAST_CHANNEL_STOP" then
-            if arg1 == "player" then SyncPlayerCast(nil) end
-        elseif event == "UNIT_AURA" then
-            if arg1 == "player" and not InCombatLockdown() then
-                SyncBuffsOutOfCombat()
-            end
-        elseif event == "UPDATE_SHAPESHIFT_FORM" or event == "UPDATE_SHAPESHIFT_FORMS" then
-            SyncAuraFromStanceBar()
-        elseif event == "UNIT_ATTACK_SPEED" then
-            RefreshWeaponSpeed()
-        elseif event == "PLAYER_SWING" then
-            local swingDuration, swingType = arg1, arg2
-            local mainHandType = (Enum and Enum.PlayerSwingType and Enum.PlayerSwingType.MainHand) or 0
-            if (not C.IsSecret(swingType)) and (swingType == nil or swingType == mainHandType) then
-                local dur = C.SafeNumber(swingDuration)
-                OnWhiteSwingHit(true, dur)
-            end
-        elseif event == "PLAYER_ENTER_COMBAT" then
-            state.inMeleeSwing = true
-            RefreshWeaponSpeed()
-            -- Do NOT start swingStart/swingLastEnd here; wait for server PLAYER_SWING in melee range!
-        elseif event == "PLAYER_LEAVE_COMBAT" then
-            state.inMeleeSwing = false
+            HUD:WakeUpdate()
+        elseif event == "UPDATE_SHAPESHIFT_FORM" or event == "PLAYER_MOUNT_DISPLAY_CHANGED" or event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST" then
+            ScanOutOfCombatBuffs()
+            P:UpdateReminders()
+        elseif event == "PLAYER_TARGET_CHANGED" or event == "UNIT_HEALTH" then
+            HUD:WakeUpdate()
+        elseif event == "GROUP_ROSTER_UPDATE" then
+            P:UpdateOathPartyIcons()
         end
     end)
     self.eventFrame = ev
 
-    -- Initial scan & setup
-    state.spec = SD.GetEffectiveSpec()
-    RefreshKnownSpells()
-    RefreshWeaponSpeed()
-    SyncBuffsOutOfCombat()
-    self:BindInteractiveButtons()
+    RefreshKnown()
+    ScanOutOfCombatBuffs()
+    self:ApplyLayout()
+    self:UpdateReminders()
+end
+
+function P:RefreshPreviewVisibility()
+    if state.editShown or HUD.testMode then
+        HUD:WakeUpdate()
+    end
     self:ApplyLayout()
 end
 
--- Position medallions symmetrically along the curved arc caps + bottom crescent
+function P:IsIdle()
+    if HUD.testMode or state.editShown or state.prevSeal or state.prevUW or state.prevHS or state.prevHW or state.prevHL or state.prevBR then
+        return false
+    end
+    local now = GetTime()
+    if state.activeSeal and state.sealEnd > now then return false end
+    if state.hsActive and state.hsEnd > now then return false end
+    if state.infActive and state.infEnd > now then return false end
+    if state.vigilActive and state.vigilEnd > now then return false end
+    if state.dfActive and state.dfEnd > now then return false end
+    if state.howActive then return false end
+    if state.wingFlareStart > 0 and (now - state.wingFlareStart) < state.wingFlareDur then return false end
+    return true
+end
+
+-- Place up to 2 arcs per side cleanly (second arc nests as concentric outer ring!)
 function P:ApplyLayout()
     if not self.root then return end
     local db = GetDB()
-    local R = JimJimHUDDB.arcRadius or 155
+    local alpha = (db.hudOpacity or 100) / 100
 
-    -- Position & scale edge-aligned angelic wings (1:1 exact match to arc outer rim; no interior bleed!)
-    if self.wingLeft and self.wingRight then
-        local artOn = (JimJimHUDDB.showClassDesign ~= false) and (db.showClassArt ~= false)
-        if artOn then
-            local sc = R / 155.0
-            local ww = 256 * sc
-            local wh = 512 * sc
-            local offset = 105 * sc
-            self.wingLeft:SetSize(ww, wh)
-            self.wingLeft:ClearAllPoints()
-            self.wingLeft:SetPoint("RIGHT", self.root, "CENTER", -offset, 0)
-            self.wingLeft:Show()
-
-            self.wingRight:SetSize(ww, wh)
-            self.wingRight:ClearAllPoints()
-            self.wingRight:SetPoint("LEFT", self.root, "CENTER", offset, 0)
-            self.wingRight:Show()
-        else
-            self.wingLeft:Hide()
-            self.wingRight:Hide()
-        end
-    end
-
-    if db.showSealArc then
-        self.sealArc:Show()
-        self.sealArc:SetGeometry(R, 18)
-    else
-        self.sealArc:Hide()
-    end
-
-    if db.showRightArc then
-        self.rightArc:Show()
-        self.rightArc:SetGeometry(R, 18)
-        self.rightArc:SetPipsShown(db.showPips ~= false)
-        if state.spec == "Retribution" and (state.hasUnsealedWrath or HUD.testMode) then
-            self.rightArc:SetPipCount(3)
-        elseif state.spec == "Protection" and (C.IsSpellKnownByName("Holy Shield") or HUD.testMode) then
-            self.rightArc:SetPipCount(4)
-        else
-            self.rightArc:SetPipCount(0)
-        end
-    else
-        self.rightArc:Hide()
-    end
-
-    -- Guard secure button show/hide/reposition during combat lockdown
-    if InCombatLockdown() then
-        self.pendingLayout = true
-        return
-    end
-    self.pendingLayout = false
-
-    -- Top-left cap: Seal + optional Twist Seal
-    local topL = math.rad(134)
-    self.sealBtn:ClearAllPoints()
-    self.sealBtn:SetPoint("CENTER", self.root, "CENTER", (R + 2) * math.cos(topL), (R + 2) * math.sin(topL) + 12)
-
-    self.twistBtn:ClearAllPoints()
-    self.twistBtn:SetPoint("RIGHT", self.sealBtn, "LEFT", -8, -4)
-
-    -- Top-right cap: Spec-matched combat mechanic (Ret weapon swing / Prot Holy Shield / Holy Vigil or Shock)
-    local topR = math.rad(46)
-    self.rightCapBtn:ClearAllPoints()
-    self.rightCapBtn:SetPoint("CENTER", self.root, "CENTER", (R + 2) * math.cos(topR), (R + 2) * math.sin(topR) + 12)
-
-    -- Top-Center Buff & Aura Status Dock (separates persistent toggle buffs from timed combat arcs!)
-    local dockItems = {}
-    if db.showButtons ~= false then
-        table.insert(dockItems, self.auraBtn)
-        if #state.knownBlessings > 0 then
-            table.insert(dockItems, self.blessBtn)
-        else
-            self.blessBtn:Hide()
-        end
-        if self.utilBtn.spellName then
-            table.insert(dockItems, self.utilBtn)
-        else
-            self.utilBtn:Hide()
-        end
-        local spacing = 38
-        local startX = -((#dockItems - 1) * spacing) * 0.5
-        for idx, b in ipairs(dockItems) do
-            b:ClearAllPoints()
-            b:SetPoint("TOP", self.root, "TOP", startX + (idx - 1) * spacing, -24)
-            b:Show()
-        end
-    else
-        self.auraBtn:Hide()
-        self.blessBtn:Hide()
-        self.utilBtn:Hide()
-    end
-
-    -- Show/hide arc cap buttons
-    if db.showButtons ~= false then
-        self.sealBtn:Show()
-        local showTwist = (#state.knownSeals >= 2) and (state.spec == "Retribution") and (state.hasUnsealedWrath or HUD.testMode)
-        if showTwist then self.twistBtn:Show() else self.twistBtn:Hide() end
-        if db.showRightArc then
-            self.rightCapBtn:Show()
-        else
-            self.rightCapBtn:Hide()
-        end
-    else
-        self.sealBtn:Hide()
-        self.twistBtn:Hide()
-        self.rightCapBtn:Hide()
-    end
-
-    -- Bottom curved cooldown crescent (only known spells!)
-    local numCD = (db.showCooldownRow ~= false) and #state.cdSpells or 0
-    local cdRadius = math.max(115, R - 6)
-    for i = 1, 7 do
-        local btn = self.cdButtons[i]
-        if i <= numCD then
-            local sp = state.cdSpells[i]
-            local spanDeg = math.min(72, (numCD - 1) * 14)
-            local t = (numCD == 1) and 0.5 or (i - 1) / (numCD - 1)
-            local deg = -90 - (spanDeg * 0.5) + spanDeg * t
-            local rad = math.rad(deg)
-            btn:ClearAllPoints()
-            btn:SetPoint("CENTER", self.root, "CENTER", cdRadius * math.cos(rad), cdRadius * math.sin(rad) - 24)
-            btn:SetIcon(sp.icon)
-            btn:SetSpellAction(sp.name, sp.spellID, nil)
-            btn.tooltipTitle = sp.name
-            btn.tooltipHint = "Left-click: Cast " .. sp.name
-            btn:Show()
-        else
-            btn:Hide()
-        end
-    end
-end
-
--- Configure secure clickable actions & right-click picker flyouts
-function P:BindInteractiveButtons()
-    local cdb = GetCharDB()
-
-    -- Active Seal button
-    local prefSeal = FindEntry(state.knownSeals, cdb.preferredSeal)
-    if prefSeal then
-        self.sealBtn:SetIcon(prefSeal.icon)
-        self.sealBtn:SetSpellAction(prefSeal.name, prefSeal.spellID, function(anchorBtn)
-            self.flyout:Open(anchorBtn, "Select Primary Seal", state.knownSeals, cdb.preferredSeal, function(item)
-                cdb.preferredSeal = item.name
-                self:BindInteractiveButtons()
-                if HUD.Options then HUD.Options:Refresh() end
-            end)
-        end)
-        self.sealBtn.tooltipTitle = prefSeal.name
-        self.sealBtn.tooltipHint = "Left-click: Cast  |  Right-click: Choose Seal"
-    else
-        self.sealBtn:SetIcon("Interface\\Icons\\Ability_ThunderBolt")
-        self.sealBtn:SetSpellAction(nil, nil, nil)
-    end
-
-    -- Twist Seal button (Retribution Unsealed Wrath swap!)
-    local twistSeal = FindEntry(state.knownSeals, cdb.twistSeal)
-    if twistSeal then
-        self.twistBtn:SetIcon(twistSeal.icon)
-        self.twistBtn:SetSpellAction(twistSeal.name, twistSeal.spellID, function(anchorBtn)
-            self.flyout:Open(anchorBtn, "Select Twist Seal", state.knownSeals, cdb.twistSeal, function(item)
-                cdb.twistSeal = item.name
-                self:BindInteractiveButtons()
-                if HUD.Options then HUD.Options:Refresh() end
-            end)
-        end)
-        self.twistBtn.tooltipTitle = "Twist: " .. twistSeal.name
-        self.twistBtn.tooltipHint = "Left-click: Swap Seal  |  Right-click: Choose Twist Seal"
-    else
-        self.twistBtn:SetSpellAction(nil, nil, nil)
-    end
-
-    -- Active Aura button
-    local prefAura = FindEntry(state.knownAuras, cdb.preferredAura)
-    if prefAura then
-        self.auraBtn:SetIcon(prefAura.icon)
-        self.auraBtn:SetSpellAction(prefAura.name, prefAura.spellID, function(anchorBtn)
-            self.flyout:Open(anchorBtn, "Select Primary Aura", state.knownAuras, cdb.preferredAura, function(item)
-                cdb.preferredAura = item.name
-                self:BindInteractiveButtons()
-                if HUD.Options then HUD.Options:Refresh() end
-            end)
-        end)
-        self.auraBtn.tooltipTitle = prefAura.name
-        self.auraBtn.tooltipHint = "Left-click: Activate Aura  |  Right-click: Choose Aura"
-    else
-        self.auraBtn:SetIcon("Interface\\Icons\\Spell_Holy_DevotionAura")
-        self.auraBtn:SetSpellAction(nil, nil, nil)
-    end
-
-    -- Self-Blessing button (macro casts on player directly!)
-    local prefBless = FindEntry(state.knownBlessings, cdb.preferredBlessing)
-    if prefBless then
-        self.blessBtn:SetIcon(prefBless.icon)
-        self.blessBtn:SetMacroAction("/cast [@player] " .. prefBless.name, prefBless.name, prefBless.spellID, function(anchorBtn)
-            self.flyout:Open(anchorBtn, "Select Self-Blessing", state.knownBlessings, cdb.preferredBlessing, function(item)
-                cdb.preferredBlessing = item.name
-                self:BindInteractiveButtons()
-                if HUD.Options then HUD.Options:Refresh() end
-            end)
-        end)
-        self.blessBtn.tooltipTitle = prefBless.name
-        self.blessBtn.tooltipHint = "Left-click: Self-Cast  |  Right-click: Choose Blessing"
-    else
-        self.blessBtn:SetSpellAction(nil, nil, nil)
-    end
-
-    -- Spec Utility button (bottom-right flank)
-    local utilSpell
-    local utilHint = "Left-click: Cast"
-    if state.spec == "Protection" then
-        utilSpell = C.IsSpellKnownByName("Righteous Fury")
-        utilHint = "Left-click: Toggle Righteous Fury"
-    elseif state.spec == "Holy" then
-        utilSpell = C.IsSpellKnownByName("Oath of Light") or C.IsSpellKnownByName("Divine Favor")
-        utilHint = utilSpell and ("Left-click: Cast " .. utilSpell.name) or nil
-    else
-        utilSpell = C.IsSpellKnownByName("Blessing of Freedom") or C.IsSpellKnownByName("Exorcism")
-        utilHint = utilSpell and ("Left-click: Cast " .. utilSpell.name) or nil
-    end
-
-    if utilSpell then
-        self.utilBtn:SetIcon(utilSpell.icon)
-        self.utilBtn:SetSpellAction(utilSpell.name, utilSpell.spellID, nil)
-        self.utilBtn.tooltipTitle = utilSpell.name
-        self.utilBtn.tooltipHint = utilHint
-        self.utilBtn:SetDesaturated(false, 1.0)
-    else
-        self.utilBtn:SetSpellAction(nil, nil, nil)
-    end
-
-    -- Top-right spec cap medallion (mirrors the Seal medallion on the left!)
-    if self.rightCapBtn then
-        self.rightCapBtn.badgeText:SetText("")
-        self.rightCapBtn.cdText:SetText("")
-        self.rightCapBtn.cooldown:Clear()
-        self.rightCapBtn:ResetRingColor()
-        if state.spec == "Protection" then
-            local hsSpell = state.rightCapSpellName and C.IsSpellKnownByName(state.rightCapSpellName) or nil
-            if hsSpell then
-                self.rightCapDefaultIcon = hsSpell.icon
-                self.rightCapBtn:SetIcon(hsSpell.icon)
-                self.rightCapBtn:SetSpellAction(hsSpell.name, hsSpell.spellID, nil)
-                self.rightCapBtn.tooltipTitle = hsSpell.name
-                self.rightCapBtn.tooltipHint = "Left-click: Cast " .. hsSpell.name
-                self.rightCapBtn:SetRingColor(THEME.guardian[1], THEME.guardian[2], THEME.guardian[3], 1.0)
-            else
-                local shieldTex = GetInventoryItemTexture and GetInventoryItemTexture("player", 17)
-                local icon = (shieldTex and not C.IsSecret(shieldTex)) and shieldTex or "Interface\\Icons\\INV_Shield_06"
-                self.rightCapDefaultIcon = icon
-                self.rightCapBtn:SetIcon(icon)
-                self.rightCapBtn:SetSpellAction(nil, nil, nil)
-                self.rightCapBtn.tooltipTitle = "Protection Shield Arc"
-                self.rightCapBtn.tooltipHint = "Tracks Holy Shield duration, block charges & spell casts."
+    local sideCounts = { LEFT = 0, RIGHT = 0, TOP = 0 }
+    local function AssignArc(arc, pos, arcSize, iconSize, numSize, showA, showI, showN, cdMode)
+        if not sideCounts[pos] then pos = "LEFT" end
+        local idx = sideCounts[pos]
+        if idx >= 2 then
+            for _, alt in ipairs({ "LEFT", "RIGHT", "TOP" }) do
+                if sideCounts[alt] < 2 then pos = alt; idx = sideCounts[alt]; break end
             end
-        elseif state.spec == "Holy" then
-            local holySpell = state.rightCapSpellName and C.IsSpellKnownByName(state.rightCapSpellName) or nil
-            if holySpell then
-                self.rightCapDefaultIcon = holySpell.icon
-                self.rightCapBtn:SetIcon(holySpell.icon)
-                self.rightCapBtn:SetSpellAction(holySpell.name, holySpell.spellID, nil)
-                self.rightCapBtn.tooltipTitle = holySpell.name
-                self.rightCapBtn.tooltipHint = "Left-click: Cast " .. holySpell.name
-                self.rightCapBtn:SetRingColor(THEME.holy[1], THEME.holy[2], THEME.holy[3], 1.0)
-            else
-                self.rightCapDefaultIcon = "Interface\\Icons\\Spell_Holy_HolyBolt"
-                self.rightCapBtn:SetIcon(self.rightCapDefaultIcon)
-                self.rightCapBtn:SetSpellAction(nil, nil, nil)
-                self.rightCapBtn.tooltipTitle = "Holy Proc Arc"
-                self.rightCapBtn.tooltipHint = "Tracks Light's Vigil, Infusion of Light & spell casts."
-            end
-        else -- Retribution: Equipped main-hand weapon swing indicator + Vengeance stacks
-            local mhTex = GetInventoryItemTexture and GetInventoryItemTexture("player", 16)
-            local icon = (mhTex and not C.IsSecret(mhTex)) and mhTex or "Interface\\Icons\\INV_Sword_04"
-            self.rightCapDefaultIcon = icon
-            self.rightCapBtn:SetIcon(icon)
-            self.rightCapBtn:SetSpellAction(nil, nil, nil)
-            self.rightCapBtn.tooltipTitle = "Swing Timer & Cast Bar"
-            self.rightCapBtn.tooltipHint = "Tracks main-hand swing cadence, Echo stacks, Vengeance & spell casts."
         end
+        sideCounts[pos] = idx + 1
+        arc:SetPosition(pos, idx * 20)
+        arc:SetSizes((arcSize or 100) / 100, (iconSize or 100) / 100, (numSize or 100) / 100)
+        arc:SetPartsShown(showA, showI, showN)
+        arc:SetCountdownMode(cdMode)
+        arc:SetAlphaMult(alpha)
+        return pos
     end
-end
 
--- =========================================================================
--- Callbacks from Core
--- =========================================================================
-function P:OnSpecChanged()
-    state.spec = SD.GetEffectiveSpec()
-    RefreshKnownSpells()
-    self:BindInteractiveButtons()
-    self:ApplyLayout()
-end
+    local sealPos = (db.sealPos == "BOTH") and "LEFT" or (db.sealPos or "LEFT")
+    AssignArc(self.sealArc, sealPos, db.timerSize, db.iconSize, db.numberSize, db.showSealArc, db.showSealIcon, db.showSealNumber, db.iconCountdown)
+    if db.sealPos == "BOTH" then
+        self.sealArcMirror:SetPosition("RIGHT", 0)
+        self.sealArcMirror:SetSizes((db.timerSize or 100) / 100, 1, 1)
+        self.sealArcMirror:SetPartsShown(db.showSealArc, false, false)
+        self.sealArcMirror:SetAlphaMult(alpha)
+    end
+    EM:ApplyElementPosition("seal")
 
-function P:OnSpellsOrTalentsChanged()
-    state.spec = SD.GetEffectiveSpec()
-    RefreshKnownSpells()
-    self:BindInteractiveButtons()
-    self:ApplyLayout()
-end
-
-function P:OnCombatChanged(inCombat)
-    if not inCombat then
-        state.inMeleeSwing = false
-        if self.pendingLayout then
-            self:ApplyLayout()
-        end
-        SyncBuffsOutOfCombat()
+    -- Echo Icon horizontal/vertical anchor
+    self.echoFrame:ClearAllPoints()
+    if db.uwEchoPos == "VERTICAL" then
+        self.echoFrame:SetPoint("BOTTOM", self.sealArc.iconFrame, "TOP", 0, 8)
     else
-        RefreshWeaponSpeed()
+        self.echoFrame:SetPoint("LEFT", self.sealArc.iconFrame, "RIGHT", 6, 0)
     end
-end
+    local uwFontSz = math.max(10, math.floor(13 * ((db.uwTextSize or 100) / 100) + 0.5))
+    local fnt = self.uwCallFrame.callText:GetFont()
+    if fnt then self.uwCallFrame.callText:SetFont(fnt, uwFontSz, "OUTLINE") end
+    local wfnt = self.uwCallFrame.wepText:GetFont()
+    if wfnt then self.uwCallFrame.wepText:SetFont(wfnt, math.max(9, math.floor(10 * ((db.uwTextSize or 100) / 100) + 0.5)), "OUTLINE") end
 
-function P:OnTestModeChanged()
-    self:ApplyLayout()
-    if not HUD.testMode then
-        self.alertBanner:Hide()
-        self.sealBtn:SetPulse(false)
-        self.twistBtn:SetPulse(false)
-        self.rightCapBtn:SetPulse(false)
-        self.auraBtn:SetPulse(false)
-        self.blessBtn:SetPulse(false)
-        self.utilBtn:SetPulse(false)
-        SyncBuffsOutOfCombat()
+    -- Holy Shield arc positioning
+    local hsPos = db.hsPos or "OPPOSITE"
+    if hsPos == "OPPOSITE" then
+        hsPos = (sealPos == "LEFT") and "RIGHT" or "LEFT"
+    elseif hsPos == "TOGETHER" then
+        hsPos = sealPos
     end
+    AssignArc(self.hsArc, hsPos, db.hsArcSize, db.hsIconSize, db.hsNumSize, db.hsShowArc, db.hsShowIcon, db.hsShowNumber, db.hsCountdown)
+    EM:ApplyElementPosition("hs")
+
+    -- Holy arcs
+    AssignArc(self.infArc, db.hlInfusionPos or "TOP", db.hlInfusionArcSize, db.hlInfusionIconSize, db.hlInfusionNumSize, db.hlInfusionArc, db.hlInfusionIcon, db.hlInfusionNum, db.hlInfusionCD)
+    AssignArc(self.vigilArc, db.hlVigilPos or "RIGHT", db.hlVigilArcSize, db.hlVigilIconSize, db.hlVigilNumSize, db.hlVigilArc, db.hlVigilIcon, db.hlVigilNum, db.hlVigilCD)
+    EM:ApplyElementPosition("infusion")
+    EM:ApplyElementPosition("vigil")
+    EM:ApplyElementPosition("divineFavor")
+
+    -- Hammer of Wrath size + icon
+    local hwEntry = C.IsSpellKnownByName("Hammer of Wrath")
+    if hwEntry and hwEntry.icon then self.howFrame.icon:SetTexture(hwEntry.icon) end
+    local hwSz = math.floor(38 * ((db.howIconSize or 100) / 100) + 0.5)
+    self.howFrame:SetSize(hwSz, hwSz)
+    self.howFrame.glow:SetSize(hwSz * 2.0, hwSz * 2.0)
+    EM:ApplyElementPosition("how")
+
+    -- Angel Wings geometry (edge-aligned outside 148px sleek arc, zero interior bleed!)
+    local artOn = (JimJimHUDDB.showClassDesign ~= false) and (db.showClassArt ~= false)
+    if artOn then
+        local sc = (148 * ((db.timerSize or 100) / 100)) / 155.0
+        local aw, ah, off = 256 * sc, 512 * sc, 105 * sc
+        self.wingLeft:SetSize(aw, ah); self.wingLeft:ClearAllPoints(); self.wingLeft:SetPoint("RIGHT", self.root, "CENTER", -off, 0); self.wingLeft:Show()
+        self.wingRight:SetSize(aw, ah); self.wingRight:ClearAllPoints(); self.wingRight:SetPoint("LEFT", self.root, "CENTER", off, 0); self.wingRight:Show()
+    else
+        self.wingLeft:Hide(); self.wingRight:Hide()
+    end
+
+    self:UpdateReminders()
 end
 
 -- =========================================================================
--- Alert Banner Helper
+-- Out-of-Combat Clickable Buff Reminders & Party Frame Oath of Light
 -- =========================================================================
-local function SetAlert(self, key, text, r, g, b, withSound)
-    if not key or not text then
-        self.alertBanner:Hide()
-        state.lastAlertKey = nil
-        return
-    end
-    self.alertBanner.text:SetText(text)
-    if self.alertBanner.SetBackdropBorderColor then
-        self.alertBanner:SetBackdropBorderColor(r, g, b, 0.95)
-    end
-    self.alertBanner:Show()
-    if withSound and key ~= state.lastAlertKey then
-        local now = GetTime()
-        if (now - state.lastSoundTime) > 4.0 then
-            state.lastSoundTime = now
-            C.PlayAlertSound()
+function P:UpdateReminders()
+    if InCombatLockdown() then return end
+    local db = GetDB()
+    local showPreview = state.prevBR or state.editShown or HUD.testMode
+    local hidden = (not db.brEnabled) or (not showPreview and C.IsMountedOrDeadOrTaxi())
+
+    for i = 1, 3 do self.reminderBtns[i]:Hide() end
+    if hidden then return end
+
+    local queue = {}
+    local spec = ResolveReminderSpec()
+
+    if showPreview then
+        table.insert(queue, { name = "Blessing of Kings", icon = "Interface\\Icons\\Spell_Magic_MageArmor" })
+        table.insert(queue, { name = "Retribution Aura", icon = "Interface\\Icons\\Spell_Holy_AuraOfLight" })
+        if spec == "Protection" then
+            table.insert(queue, { name = "Righteous Fury", icon = "Interface\\Icons\\Spell_Holy_SealOfFury" })
+        end
+    else
+        if db.brShowBlessing and not state.hasAnyBlessing then
+            local targetBless = db.brBlessing
+            if not targetBless or targetBless == "DEFAULT" then
+                targetBless = (spec == "Protection") and "Blessing of Kings" or ((spec == "Holy") and "Blessing of Wisdom" or "Blessing of Might")
+            end
+            local known = C.IsSpellKnownByName(targetBless)
+            if known then table.insert(queue, { name = known.name, icon = known.icon }) end
+        end
+        if db.brShowAura and not state.hasRetAura then
+            local known = C.IsSpellKnownByName("Retribution Aura")
+            if known then table.insert(queue, { name = known.name, icon = known.icon }) end
+        end
+        if db.brShowRF and spec == "Protection" and not state.hasRF then
+            local known = C.IsSpellKnownByName("Righteous Fury")
+            if known then table.insert(queue, { name = known.name, icon = known.icon }) end
         end
     end
-    state.lastAlertKey = key
+
+    local sz = math.floor(38 * ((db.brIconSize or 100) / 100) + 0.5)
+    local gap = 6
+    local totalW = #queue * sz + math.max(0, #queue - 1) * gap
+    self.reminderRoot:SetSize(math.max(44, totalW), sz + 4)
+    for i, item in ipairs(queue) do
+        local b = self.reminderBtns[i]
+        b:SetSize(sz, sz)
+        b:ClearAllPoints()
+        b:SetPoint("LEFT", self.reminderRoot, "LEFT", (i - 1) * (sz + gap), 0)
+        b.icon:SetTexture(item.icon or 134400)
+        b.buffTitle = item.name
+        b:SetAttribute("type1", "spell")
+        b:SetAttribute("spell1", item.name)
+        b:Show()
+    end
+end
+
+local function FindPartyFrameForUnit(unit)
+    local candidates = {
+        "CompactPartyFrameMember", "CompactRaidFrame", "PartyMemberFrame",
+        "ElvUF_PartyGroup1UnitButton", "CellPartyFrameMember", "Grid2LayoutHeader1UnitButton",
+    }
+    local idx = tonumber(unit:match("%d+"))
+    if idx then
+        for _, prefix in ipairs(candidates) do
+            local f = _G[prefix .. idx]
+            if f and f:IsShown() and f.unit == unit then return f end
+        end
+        local pf = _G["PartyMemberFrame" .. idx]
+        if pf and pf:IsShown() then return pf end
+    end
+    return nil
+end
+
+function P:UpdateOathPartyIcons()
+    if InCombatLockdown() then return end
+    local db = GetDB()
+    for _, b in ipairs(self.oathBtns) do b:Hide() end
+    if not (db.brOathParty and (state.holyKnown or state.prevBR)) then return end
+    if not IsInGroup or not IsInGroup() then return end
+    if not C.IsSpellKnownByName("Oath of Light") and not state.prevBR then return end
+
+    local prefix = IsInRaid() and "raid" or "party"
+    local count = IsInRaid() and GetNumGroupMembers() or math.max(0, GetNumGroupMembers() - 1)
+    local btnIdx = 0
+    for i = 1, math.min(count, 20) do
+        local unit = prefix .. i
+        if UnitExists(unit) and not UnitIsDeadOrGhost(unit) then
+            local missing = state.prevBR
+            if not missing then
+                local buffs, hadSecret = C.ScanUnitBuffs(unit)
+                missing = (not hadSecret) and (buffs["Oath of Light"] == nil)
+            end
+            local frame = FindPartyFrameForUnit(unit)
+            if missing and frame then
+                btnIdx = btnIdx + 1
+                local b = self.oathBtns[btnIdx]
+                if not b then
+                    b = CreateFrame("Button", "JJHPalOathBtn" .. btnIdx, self.oathRoot, "SecureActionButtonTemplate")
+                    b:SetSize(20, 20)
+                    b:RegisterForClicks("LeftButtonUp")
+                    local ic = b:CreateTexture(nil, "ARTWORK"); ic:SetAllPoints()
+                    ic:SetTexture("Interface\\Icons\\Spell_Holy_BlessedRecovery"); ic:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+                    b:SetScript("OnEnter", function(self)
+                        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                        GameTooltip:SetText("Oath of Light", 1, 0.90, 0.40)
+                        GameTooltip:AddLine((self.targetName or "Ally") .. " is missing your Oath. Click to cast.", 0.85, 0.85, 0.85)
+                        GameTooltip:Show()
+                    end)
+                    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+                    self.oathBtns[btnIdx] = b
+                end
+                b:ClearAllPoints()
+                b:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -2, -2)
+                b.targetName = C.SafeString(UnitName(unit)) or unit
+                b:SetAttribute("type1", "macro")
+                b:SetAttribute("macrotext1", "/cast [@" .. unit .. "] Oath of Light")
+                b:Show()
+            end
+        end
+    end
 end
 
 -- =========================================================================
--- Live Update Loop
+-- Live Update Loop & Angel Wings Celestial Animations
 -- =========================================================================
+local function ComputeUWCall()
+    local br = GetActiveBracket()
+    local keepDef = SEAL_BY_KEY[br.keep]
+    local swapDef = SEAL_BY_KEY[br.swap]
+    if not keepDef or not swapDef then return nil, nil end
+    local need = (GetDB().uwBracket == "AUTO") and br.keepN or (GetDB().uwSwitchStacks or 3)
+    local wepStr = string.format("%.1f: %s x%d > %s x%d", state.lastKnownBaseSpeed or 2.0, br.keep, br.keepN, br.swap, br.swapN)
+    if state.echoStacks >= need and state.echoSeal == keepDef.name then
+        return "USE " .. swapDef.short, wepStr
+    elseif state.echoActive and state.echoSeal and state.echoSeal ~= keepDef.name then
+        return "USE " .. keepDef.short, wepStr
+    elseif state.activeSeal ~= keepDef.name then
+        return "USE " .. keepDef.short, wepStr
+    end
+    return nil, wepStr
+end
+
 function P:OnUpdate(elapsed)
     if not self.root then return end
     local db = GetDB()
     local now = GetTime()
 
-    -- Expire timers gracefully
-    if state.activeSeal and state.sealExpires > 0 and now >= state.sealExpires then
-        state.activeSeal = nil
-    end
-    if state.echoCount > 0 and state.echoExpires > 0 and now >= state.echoExpires then
-        state.echoCount = 0
-        state.echoSeal = nil
-    end
-    if state.vengeanceStacks > 0 and state.vengeanceExpires > 0 and now >= state.vengeanceExpires then
-        state.vengeanceStacks = 0
-    end
-    if state.hsActive and state.hsExpires > 0 and now >= state.hsExpires then
-        state.hsActive = false
-        state.hsCharges = 0
-    end
-    if state.redoubtActive and state.redoubtExpires > 0 and now >= state.redoubtExpires then
-        state.redoubtActive = false
-        state.redoubtCharges = 0
-    end
-    if state.vigilActive and state.vigilExpires > 0 and now >= state.vigilExpires then
-        state.vigilActive = false
-    end
-    if state.infusionActive and state.infusionExpires > 0 and now >= state.infusionExpires then
-        state.infusionActive = false
-    end
-    if state.castActive and state.castEnd > 0 and now >= state.castEnd then
-        state.castActive = false
-        state.castIsChannel = false
-        state.castName = nil
-        state.castIcon = nil
-        HUD:SetCasting(false)
-    end
-
-    local alertKey, alertText, ar, ag, ab, alertSound
-
-    -- 1. Left Arc: Active Seal Timer
-    local sealDef = state.activeSeal and SEAL_BY_NAME[state.activeSeal] or nil
-    local sealRem = 0
-    if db.showSealArc then
-        if sealDef and state.sealDuration > 0 then
-            sealRem = math.max(0, state.sealExpires - now)
-            local pct = sealRem / state.sealDuration
-            local c = sealDef.color
-            self.sealArc:SetColor(c[1], c[2], c[3])
-            self.sealArc:SetValue(pct)
-            self.sealArc.valueText:SetText(string.format("%.1fs", sealRem))
-            self.sealArc.labelText:SetText(sealDef.short)
-
-            local threshold = db.expiringThreshold or 5
-            if db.alertExpiringSeal and sealRem <= threshold and sealRem > 0 then
-                self.sealArc:SetPulse(true, THEME.crimson[1], THEME.crimson[2], THEME.crimson[3], 0.85)
-                self.sealBtn:SetPulse(true, THEME.crimson[1], THEME.crimson[2], THEME.crimson[3])
-                if not alertKey then
-                    alertKey, alertText, ar, ag, ab = "seal_exp", string.format("SEAL EXPIRING  (%.1fs)", sealRem), 1.0, 0.36, 0.28
-                    alertSound = true
-                end
-            else
-                self.sealArc:SetPulse(false)
-                self.sealBtn:SetPulse(false)
-            end
-        else
-            self.sealArc:SetValue(0)
-            if HUD.inCombat and db.alertMissingSeal and #state.knownSeals > 0 then
-                self.sealArc.valueText:SetText("")
-                self.sealArc.labelText:SetText("NO SEAL")
-                self.sealArc:SetPulse(true, THEME.crimson[1], THEME.crimson[2], THEME.crimson[3], 0.85)
-                self.sealBtn:SetPulse(true, THEME.crimson[1], THEME.crimson[2], THEME.crimson[3])
-                alertKey, alertText, ar, ag, ab = "no_seal", "NO SEAL ACTIVE", 1.0, 0.30, 0.26
-                alertSound = true
-            else
-                -- Clean quiet idle arc out of combat (like PaladinSealHUD & Lightbringer)
-                self.sealArc.valueText:SetText("")
-                self.sealArc.labelText:SetText("")
-                self.sealArc:SetPulse(false)
-                self.sealBtn:SetPulse(false)
-            end
+    -- Poll Blizzard Cooldown Manager in combat (~10Hz) for rock-solid live stacks/charges!
+    if HUD.inCombat then
+        state.lastCMScan = state.lastCMScan + elapsed
+        if state.lastCMScan >= 0.10 then
+            state.lastCMScan = 0
+            ReadCombatTrackedBuffs(now)
         end
+    else
+        state.lastOathScan = state.lastOathScan + elapsed
+        if state.lastOathScan >= 1.5 then
+            state.lastOathScan = 0
+            self:UpdateOathPartyIcons()
+        end
+    end
+
+    local anyVisual = false
+
+    -- 1. Seal Timer Arc (+ Mirror + Echo Icon + Switch Call)
+    local showSealNow = db.showSealTimer and (state.prevSeal or state.editShown or ((not db.onlyInCombat or HUD.inCombat) and state.activeSeal ~= nil and state.sealEnd > now))
+    if showSealNow then
+        anyVisual = true
+        local sName = state.activeSeal or "Seal of Righteousness"
+        local def = SEAL_BY_NAME[sName] or SEALS[1]
+        local r, g, b = GetSealColor(sName)
+        local rem = (state.prevSeal or state.editShown) and 19 or math.max(0, state.sealEnd - now)
+        local dur = (state.prevSeal or state.editShown) and 30 or math.max(0.1, state.sealDur)
+        local pct = math.min(1, math.max(0, rem / dur))
+
+        self.sealArc:SetColor(r, g, b)
+        self.sealArc:SetIcon(def.fallbackIcon)
+        local known = C.IsSpellKnownByName(sName)
+        if known and known.icon then self.sealArc:SetIcon(known.icon) end
+        self.sealArc:SetValue(pct)
+        self.sealArc:SetClock(state.sealStart, dur, nil)
+
+        local echoRem = (state.echoActive and state.echoEnd > now) and (state.echoEnd - now) or 0
+        if db.numberShows == "ECHO" then
+            self.sealArc:SetNumberText(echoRem > 0 and tostring(math.ceil(echoRem)) or "")
+        elseif db.numberShows == "ECHO_ELSE_SEAL" then
+            self.sealArc:SetNumberText(tostring(math.ceil(echoRem > 0 and echoRem or rem)))
+        else
+            self.sealArc:SetNumberText(tostring(math.ceil(rem)))
+        end
+        self.sealArc.subText:SetText((db.numberShows == "BOTH" and echoRem > 0) and string.format("%.0f", echoRem) or "")
+
+        local isLow = (not state.prevSeal and not state.editShown and rem > 0 and rem <= 5)
+        self.sealArc:SetLowTimeFlash(db.lowTimeFlash and isLow)
+        if isLow and db.lowTimeSound and not state.lowWarned then
+            state.lowWarned = true
+            C.PlayAlertSoundVolume(nil, db.soundVolume)
+        end
+
+        self.sealArc:Show()
         self.sealArc:UpdateAnimation(elapsed)
-    end
 
-    -- 2. Right Arc: Cast/Channel Bar (takes priority while casting) OR Spec-Adaptive
-    if db.showRightArc then
-        if db.showCastBar ~= false and state.castActive and state.castEnd > state.castStart then
-            local dur = state.castEnd - state.castStart
-            local rem = math.max(0, state.castEnd - now)
-            local pct = state.castIsChannel and (rem / dur) or math.min(1, (now - state.castStart) / dur)
-            if state.castIsChannel then
-                self.rightArc:SetColor(0.48, 0.84, 1.00, 0.82, 0.94, 1.00)
-            else
-                self.rightArc:SetColor(1.00, 0.88, 0.36, 1.00, 0.98, 0.82)
-            end
-            self.rightArc:SetValue(pct)
-            self.rightArc:SetPulse(false)
-            self.rightArc.valueText:SetText(string.format("%.1fs", rem))
-            self.rightArc.labelText:SetText(state.castName and state.castName:sub(1, 10) or "CAST")
-            if self.rightCapBtn then
-                if state.castIcon then
-                    self.rightCapBtn:SetIcon(state.castIcon)
-                end
-                self.rightCapBtn:SetDesaturated(false, 1.0)
-                if state.castIsChannel then
-                    self.rightCapBtn:SetPulse(true, 0.48, 0.84, 1.00)
-                else
-                    self.rightCapBtn:SetPulse(true, 1.00, 0.90, 0.45)
-                end
-                self.rightCapBtn.badgeText:SetText("")
-                self.rightCapBtn.labelText:SetText("")
-            end
-        elseif state.spec == "Retribution" then
-            if self.rightCapBtn and self.rightCapDefaultIcon then
-                self.rightCapBtn:SetIcon(self.rightCapDefaultIcon)
-            end
-            -- Melee swing timer arc (driven strictly by server-authoritative PLAYER_SWING)
-            if state.swingLastEnd > now and (state.swingLastEnd - state.swingStart) > 0.05 then
-                local totalDur = state.swingLastEnd - state.swingStart
-                local swRem = math.max(0, state.swingLastEnd - now)
-                local swPct = math.min(1, math.max(0, (now - state.swingStart) / totalDur))
-                -- Highlight twist window (top 18% of swing)
-                if state.echoCount >= 3 and swPct >= 0.80 then
-                    self.rightArc:SetColor(1.0, 0.42, 0.21)
-                    self.rightArc:SetPulse(true, 1.0, 0.42, 0.21, 0.85)
-                else
-                    self.rightArc:SetColor(1.0, 0.86, 0.46)
-                    self.rightArc:SetPulse(false)
-                end
-                self.rightArc:SetValue(swPct)
-                self.rightArc.valueText:SetText(string.format("%.1fs", swRem))
-                if state.vengeanceStacks > 0 then
-                    self.rightArc.labelText:SetText(string.format("VEN x%d", state.vengeanceStacks))
-                else
-                    self.rightArc.labelText:SetText("SWING")
-                end
-            else
-                self.rightArc:SetValue(0)
-                self.rightArc:SetPulse(false)
-                self.rightArc.valueText:SetText("")
-                self.rightArc.labelText:SetText(state.vengeanceStacks > 0 and ("VEN x" .. state.vengeanceStacks) or "")
-            end
-
-            -- Update Ret right cap weapon icon + Vengeance stack badge
-            if self.rightCapBtn then
-                self.rightCapBtn:SetDesaturated(false, state.inMeleeSwing and 1.0 or 0.78)
-                self.rightCapBtn:SetPulse(state.echoCount >= 3, 1.0, 0.42, 0.21)
-                self.rightCapBtn.badgeText:SetText(state.vengeanceStacks > 0 and ("x" .. state.vengeanceStacks) or "")
-                self.rightCapBtn.labelText:SetText("")
-            end
-
-            -- Unsealed Wrath Echo Gems (3)
-            if db.showPips ~= false and state.hasUnsealedWrath then
-                self.rightArc:SetPipCount(3)
-                local eSeal = state.echoSeal and SEAL_BY_NAME[state.echoSeal] or nil
-                local ec = (eSeal and eSeal.color) or THEME.gold
-                for i = 1, 3 do
-                    local active = (i <= state.echoCount)
-                    local pulsing = active and (state.echoCount >= 3)
-                    self.rightArc:SetPipState(i, active, ec[1], ec[2], ec[3], pulsing)
-                end
-                if state.echoCount >= 3 and db.alertEchoSwap then
-                    self.twistBtn:SetPulse(true, ec[1], ec[2], ec[3])
-                    alertKey, alertText, ar, ag, ab = "echo3", "3 ECHOES — SWAP SEAL!", ec[1], ec[2], ec[3]
-                    alertSound = true
-                else
-                    self.twistBtn:SetPulse(false)
-                end
-            else
-                self.rightArc:SetPipCount(0)
-                self.twistBtn:SetPulse(false)
-            end
-
-        elseif state.spec == "Protection" then
-            if self.rightCapBtn and self.rightCapDefaultIcon then
-                self.rightCapBtn:SetIcon(self.rightCapDefaultIcon)
-            end
-            local hasHS = C.IsSpellKnownByName("Holy Shield") ~= nil
-            if hasHS then
-                -- Holy Shield Duration Arc + 4 Charge Gems
-                self.rightArc:SetPipCount(db.showPips ~= false and 4 or 0)
-                if state.hsActive and state.hsDuration > 0 then
-                    local hsRem = math.max(0, state.hsExpires - now)
-                    local hsPct = hsRem / state.hsDuration
-                    self.rightArc:SetColor(THEME.guardian[1], THEME.guardian[2], THEME.guardian[3])
-                    self.rightArc:SetValue(hsPct)
-                    self.rightArc:SetPulse(state.redoubtActive, 1.0, 0.82, 0.30, 0.72)
-                    self.rightArc.valueText:SetText(string.format("%.1fs", hsRem))
-                    self.rightArc.labelText:SetText(state.redoubtActive and "REDOUBT!" or (state.hasShieldsworn and "SHLDSWRN" or "H-SHIELD"))
-                    for i = 1, 4 do
-                        self.rightArc:SetPipState(i, i <= state.hsCharges, THEME.guardian[1], THEME.guardian[2], THEME.guardian[3], state.hsCharges == 1)
-                    end
-                else
-                    self.rightArc:SetValue(0)
-                    self.rightArc:SetPulse(false)
-                    self.rightArc.valueText:SetText("")
-                    self.rightArc.labelText:SetText(state.redoubtActive and "REDOUBT!" or (HUD.inCombat and "READY" or ""))
-                    for i = 1, 4 do
-                        self.rightArc:SetPipState(i, false)
-                    end
-                end
-            else
-                -- Low-level Protection before Holy Shield: hide unused sockets & show exact PLAYER_SWING timer!
-                self.rightArc:SetPipCount(0)
-                if state.swingLastEnd > now and (state.swingLastEnd - state.swingStart) > 0.05 then
-                    local totalDur = state.swingLastEnd - state.swingStart
-                    local swRem = math.max(0, state.swingLastEnd - now)
-                    local swPct = math.min(1, math.max(0, (now - state.swingStart) / totalDur))
-                    self.rightArc:SetColor(1.0, 0.86, 0.46)
-                    self.rightArc:SetValue(swPct)
-                    self.rightArc:SetPulse(false)
-                    self.rightArc.valueText:SetText(string.format("%.1fs", swRem))
-                    self.rightArc.labelText:SetText("SWING")
-                else
-                    self.rightArc:SetValue(0)
-                    self.rightArc:SetPulse(false)
-                    self.rightArc.valueText:SetText("")
-                    self.rightArc.labelText:SetText("")
-                end
-            end
-
-            -- Update Prot right cap Holy Shield medallion
-            if self.rightCapBtn then
-                if state.rightCapSpellName then
-                    local hsCD = C.ApplySpellCooldown(self.rightCapBtn.cooldown, self.rightCapBtn.cdText, state.rightCapSpellName)
-                    self.rightCapBtn:SetDesaturated(hsCD and true or false, hsCD and 0.62 or 1.0)
-                    self.rightCapBtn:SetPulse((not state.hsActive) and (not hsCD) and HUD.inCombat, THEME.guardian[1], THEME.guardian[2], THEME.guardian[3])
-                end
-                self.rightCapBtn.badgeText:SetText(state.hsActive and tostring(state.hsCharges) or "")
-                self.rightCapBtn.labelText:SetText("")
-            end
-
-            -- Righteous Fury missing warning in Prot!
-            if db.alertMissingRF and not state.hasRighteousFury and C.IsSpellKnownByName("Righteous Fury") then
-                self.utilBtn:SetPulse(true, THEME.crimson[1], THEME.crimson[2], THEME.crimson[3])
-                self.utilBtn:SetDesaturated(true, 0.65)
-                if not alertKey then
-                    alertKey, alertText, ar, ag, ab = "no_rf", "RIGHTEOUS FURY MISSING!", 1.0, 0.30, 0.26
-                    alertSound = HUD.inCombat
-                end
-            else
-                self.utilBtn:SetPulse(false)
-                self.utilBtn:SetDesaturated(false, 1.0)
-            end
-
-        else -- Holy
-            if self.rightCapBtn and self.rightCapDefaultIcon then
-                self.rightCapBtn:SetIcon(self.rightCapDefaultIcon)
-            end
-            self.rightArc:SetPipCount(0)
-            if state.vigilActive then
-                local vRem = math.max(0, state.vigilExpires - now)
-                self.rightArc:SetColor(1.0, 0.90, 0.42)
-                self.rightArc:SetValue(vRem / 30)
-                self.rightArc:SetPulse(true, 1.0, 0.90, 0.42, 0.85)
-                self.rightArc.valueText:SetText(string.format("%.1fs", vRem))
-                self.rightArc.labelText:SetText("VIGIL!")
-                if db.alertHolyProcs and not alertKey then
-                    alertKey, alertText, ar, ag, ab = "vigil", "LIGHT'S VIGIL — AOE HOLY SHOCK!", 1.0, 0.88, 0.36
-                    alertSound = true
-                end
-            elseif state.infusionActive then
-                local iRem = math.max(0, state.infusionExpires - now)
-                self.rightArc:SetColor(1.0, 0.95, 0.72)
-                self.rightArc:SetValue(iRem / 15)
-                self.rightArc:SetPulse(true, 1.0, 0.95, 0.72, 0.78)
-                self.rightArc.valueText:SetText(string.format("%.1fs", iRem))
-                self.rightArc.labelText:SetText("INFUSION")
-                if db.alertHolyProcs and not alertKey then
-                    alertKey, alertText, ar, ag, ab = "infusion", "INFUSION OF LIGHT READY!", 1.0, 0.92, 0.56
-                end
-            else
-                -- Opt-in 5-second mana regen rule ticker (disabled by default; only triggered by real mana-cost spells!)
-                if db.showHolyFSR and state.lastManaCast > 0 and (now - state.lastManaCast) < 5.0 then
-                    local elapsed5 = now - state.lastManaCast
-                    local pct = 1.0 - (elapsed5 / 5.0)
-                    self.rightArc:SetColor(0.36, 0.68, 1.0)
-                    self.rightArc:SetValue(pct)
-                    self.rightArc:SetPulse(false)
-                    self.rightArc.valueText:SetText(string.format("%.1fs", 5.0 - elapsed5))
-                    self.rightArc.labelText:SetText("FSR")
-                else
-                    self.rightArc:SetValue(0)
-                    self.rightArc:SetPulse(false)
-                    self.rightArc.valueText:SetText("")
-                    self.rightArc.labelText:SetText(state.oathTarget and ("OATH: " .. state.oathTarget:sub(1, 6)) or "")
-                end
-            end
-
-            -- Update Holy right cap medallion (Light's Vigil / Holy Shock)
-            if self.rightCapBtn then
-                if state.rightCapSpellName then
-                    local hCD = C.ApplySpellCooldown(self.rightCapBtn.cooldown, self.rightCapBtn.cdText, state.rightCapSpellName)
-                    self.rightCapBtn:SetDesaturated(hCD and true or false, hCD and 0.62 or 1.0)
-                    self.rightCapBtn:SetPulse(state.vigilActive or state.infusionActive, 1.0, 0.90, 0.42)
-                end
-                self.rightCapBtn.badgeText:SetText("")
-                self.rightCapBtn.labelText:SetText(state.vigilActive and "|cffffe57fAOE|r" or "")
-            end
+        if db.sealPos == "BOTH" then
+            self.sealArcMirror:SetColor(r, g, b)
+            self.sealArcMirror:SetValue(pct)
+            self.sealArcMirror:Show()
+        else
+            self.sealArcMirror:Hide()
         end
-        self.rightArc:UpdateAnimation(elapsed)
-    end
 
-    -- 3. Aura Status Medallion (100% live in combat via stance bar!)
-    if state.activeAura then
-        if state.activeAura.icon then
-            self.auraBtn:SetIcon(state.activeAura.icon)
+        -- Unsealed Wrath Pips, Echo Icon & Switch Call
+        local uwOn = IsUWActive() and (state.prevUW or state.echoReadable)
+        if uwOn and db.uwShowStacks then
+            local fillN = state.prevUW and 2 or state.echoStacks
+            self.sealArc:SetSquarePipsShown((not db.uwShowEchoIcon) or fillN > 0)
+            self.sealArc:SetSquarePipsState(fillN, r, g, b)
+        else
+            self.sealArc:SetSquarePipsShown(false)
         end
-        self.auraBtn:SetDesaturated(false, 1.0)
-        self.auraBtn:ResetRingColor()
-        self.auraBtn:SetPulse(false)
-        self.auraBtn.labelText:SetText("")
-    else
-        self.auraBtn:SetDesaturated(true, 0.55)
-        if db.alertMissingAura and #state.knownAuras > 0 then
-            self.auraBtn:SetRingColor(THEME.crimson[1], THEME.crimson[2], THEME.crimson[3], 1.0)
-            self.auraBtn:SetPulse(true, THEME.crimson[1], THEME.crimson[2], THEME.crimson[3])
-            self.auraBtn.labelText:SetText("NO AURA")
-            if not alertKey then
-                alertKey, alertText, ar, ag, ab = "no_aura", "NO AURA ACTIVE", 1.0, 0.30, 0.26
-                alertSound = HUD.inCombat
+
+        if uwOn and db.uwShowEchoIcon and (state.echoActive or state.prevUW) then
+            local eName = state.echoSeal or sName
+            local eDef = SEAL_BY_NAME[eName] or def
+            self.echoFrame.icon:SetTexture(eDef.fallbackIcon)
+            self.echoFrame.numText:SetText(echoRem > 0 and tostring(math.ceil(echoRem)) or (state.prevUW and "13" or ""))
+            self.echoFrame:Show()
+        else
+            self.echoFrame:Hide()
+        end
+
+        if uwOn and db.uwShowCall then
+            local callStr, wepStr = ComputeUWCall()
+            if state.prevUW then callStr = "USE RIGHTEOUSNESS" end
+            if callStr then
+                self.uwCallFrame.callText:SetText(callStr)
+                self.uwCallFrame.wepText:SetText(db.uwShowWeaponLine and wepStr or "")
+                self.uwCallFrame:Show()
+            else
+                self.uwCallFrame:Hide()
             end
         else
-            self.auraBtn:SetPulse(false)
-            self.auraBtn.labelText:SetText("")
+            self.uwCallFrame:Hide()
         end
-    end
-
-    -- 4. Self-Blessing Medallion
-    if self.blessBtn:IsShown() then
-        if state.hasSelfBlessing then
-            self.blessBtn:SetDesaturated(false, 1.0)
-            self.blessBtn:SetPulse(false)
-            self.blessBtn.labelText:SetText("")
-        else
-            self.blessBtn:SetDesaturated(true, 0.62)
-            if db.alertMissingBlessing and not HUD.inCombat then
-                self.blessBtn:SetPulse(true, THEME.rose[1], THEME.rose[2], THEME.rose[3])
-                self.blessBtn.labelText:SetText("BUFF")
-            else
-                self.blessBtn:SetPulse(false)
-                self.blessBtn.labelText:SetText("")
-            end
-        end
-    end
-
-    -- 5. Active Seal Medallion visual state
-    if state.activeSeal and sealDef then
-        local known = C.IsSpellKnownByName(state.activeSeal)
-        self.sealBtn:SetIcon((known and known.icon) or sealDef.fallbackIcon)
-        self.sealBtn:SetDesaturated(false, 1.0)
-        self.sealBtn:SetRingColor(sealDef.color[1], sealDef.color[2], sealDef.color[3], 1.0)
     else
-        self.sealBtn:SetDesaturated(true, 0.62)
-        self.sealBtn:ResetRingColor()
+        self.sealArc:Hide()
+        self.sealArcMirror:Hide()
     end
 
-    -- 6. Bottom Cooldown Crescent updates
-    local isSoFActive = (state.activeSeal == "Seal of Fury")
-    for i = 1, #state.cdSpells do
-        local btn = self.cdButtons[i]
-        local sp = state.cdSpells[i]
-        if btn and btn:IsShown() and sp then
-            local onCD = C.ApplySpellCooldown(btn.cooldown, btn.cdText, sp.spellID or sp.name)
-            local usable, oom = C.IsSpellUsable(sp.spellID or sp.name)
-            if onCD then
-                btn:SetDesaturated(true, 0.62)
-                btn:SetPulse(false)
-            elseif oom then
-                btn:SetDesaturated(false, 0.72)
-                btn.icon:SetVertexColor(0.45, 0.62, 1.0)
-                btn:SetPulse(false)
-            elseif usable then
-                btn:SetDesaturated(false, 1.0)
-                btn.icon:SetVertexColor(1, 1, 1)
-                if sp.name == "Holy Shock" and state.vigilActive then
-                    btn:SetPulse(true, 1.0, 0.90, 0.36)
-                elseif sp.name == "Holy Shield" and state.spec == "Protection" and not state.hsActive then
-                    btn:SetPulse(true, THEME.guardian[1], THEME.guardian[2], THEME.guardian[3])
-                else
-                    btn:SetPulse(false)
-                end
-            else
-                btn:SetDesaturated(true, 0.55)
-                btn.icon:SetVertexColor(1, 1, 1)
-                btn:SetPulse(false)
-            end
+    -- 2. Holy Shield Arc (Protection)
+    local showHS = IsHSTrackerActive() and (state.prevHS or state.editShown or (state.hsActive and state.hsEnd > now))
+    if showHS then
+        anyVisual = true
+        local r, g, b = AE.ResolveColor(db.hsColor, { 0.48, 0.84, 1.00 })
+        local rem = (state.prevHS or state.editShown) and 6 or math.max(0, state.hsEnd - now)
+        local dur = (state.prevHS or state.editShown) and 10 or math.max(0.1, state.hsDur)
+        local hsKnown = C.IsSpellKnownByName("Holy Shield")
+        self.hsArc:SetColor(r, g, b)
+        self.hsArc:SetIcon((hsKnown and hsKnown.icon) or "Interface\\Icons\\Spell_Holy_BlessingOfProtection")
+        self.hsArc:SetValue(math.min(1, rem / dur))
+        self.hsArc:SetNumberText(tostring(math.ceil(rem)))
+        self.hsArc:SetSquarePipsShown(db.hsShowCharges)
+        self.hsArc:SetSquarePipsState(state.prevHS and 3 or state.hsCharges, r, g, b)
+        self.hsArc:Show()
+        self.hsArc:UpdateAnimation(elapsed)
+    else
+        self.hsArc:Hide()
+    end
 
-            -- Special tactical micro-labels
-            if sp.name == "Judgement" and isSoFActive then
-                btn.labelText:SetText("|cff38bdf8TAUNT|r")
-            elseif sp.name == "Holy Shock" and state.vigilActive then
-                btn.labelText:SetText("|cffffe57fAOE|r")
-            else
-                btn.labelText:SetText("")
+    -- 3. Holy Arcs & Divine Favor
+    local showInf = IsHolyActive() and db.hlShowInfusion and (state.prevHL or state.editShown or (state.infActive and state.infEnd > now))
+    if showInf then
+        anyVisual = true
+        local r, g, b = AE.ResolveColor(db.hlInfusionColor, { 1.00, 0.90, 0.56 })
+        local rem = (state.prevHL or state.editShown) and 9 or math.max(0, state.infEnd - now)
+        local dur = (state.prevHL or state.editShown) and 15 or math.max(0.1, db.learnedDur.Infusion or 15)
+        self.infArc:SetColor(r, g, b); self.infArc:SetIcon("Interface\\Icons\\Spell_Holy_FlashHeal")
+        self.infArc:SetValue(math.min(1, rem / dur)); self.infArc:SetNumberText(tostring(math.ceil(rem)))
+        self.infArc:Show()
+    else
+        self.infArc:Hide()
+    end
+
+    local showVigil = IsHolyActive() and db.hlShowVigil and (state.prevHL or state.editShown or (state.vigilActive and state.vigilEnd > now))
+    if showVigil then
+        anyVisual = true
+        local r, g, b = AE.ResolveColor(db.hlVigilColor, { 0.42, 0.84, 1.00 })
+        local rem = (state.prevHL or state.editShown) and 20 or math.max(0, state.vigilEnd - now)
+        local dur = (state.prevHL or state.editShown) and 30 or math.max(0.1, db.learnedDur.Vigil or 30)
+        self.vigilArc:SetColor(r, g, b); self.vigilArc:SetIcon("Interface\\Icons\\Spell_Holy_SearingLight")
+        self.vigilArc:SetValue(math.min(1, rem / dur)); self.vigilArc:SetNumberText(tostring(math.ceil(rem)))
+        self.vigilArc:Show()
+    else
+        self.vigilArc:Hide()
+    end
+
+    local showDF = IsHolyActive() and db.hlShowDF and (state.prevHL or state.editShown or (state.dfActive and state.dfEnd > now))
+    if showDF then
+        anyVisual = true
+        local rem = (state.prevHL or state.editShown) and 12 or math.max(0, state.dfEnd - now)
+        self.dfFrame.glow:SetShown(db.hlDFGlow)
+        self.dfFrame.numText:SetText(db.hlDFNum and tostring(math.ceil(rem)) or "")
+        self.dfFrame:Show()
+    else
+        self.dfFrame:Hide()
+    end
+
+    -- 4. Hammer of Wrath Execute Icon
+    local hwShow = false
+    if db.howEnabled and (state.howKnown or state.prevHW) then
+        if state.prevHW or state.editShown then
+            hwShow = true
+            self.howFrame.icon:SetDesaturated(false); self.howFrame.icon:SetAlpha(1.0)
+        else
+            local hpPct = C.GetTargetHealthPct()
+            local usable, noMana = C.IsSpellUsable("Hammer of Wrath")
+            local inExec = (hpPct ~= nil and hpPct <= 20) or (hpPct == nil and HUD.inCombat and usable == true)
+            if inExec then
+                local onCD = C.ApplySpellCooldown(self.howFrame.cooldown, nil, "Hammer of Wrath")
+                if onCD and db.howHideOnCD then
+                    hwShow = false
+                else
+                    hwShow = true
+                    local inRange = C.IsSpellInRange("Hammer of Wrath", "target")
+                    local dim = (inRange == false) or (noMana == true)
+                    self.howFrame.icon:SetDesaturated(dim)
+                    self.howFrame.icon:SetAlpha(dim and 0.48 or 1.0)
+                end
             end
-            btn:UpdateAnimation(elapsed)
         end
     end
+    state.howActive = hwShow
+    self.howFrame:SetShown(hwShow)
+    self.howFrame.glow:SetShown(hwShow and db.howGlow)
+    if hwShow then anyVisual = true end
 
-    -- Pulse animations on outer medallions
-    self.sealBtn:UpdateAnimation(elapsed)
-    self.twistBtn:UpdateAnimation(elapsed)
-    self.rightCapBtn:UpdateAnimation(elapsed)
-    self.auraBtn:UpdateAnimation(elapsed)
-    self.blessBtn:UpdateAnimation(elapsed)
-    self.utilBtn:UpdateAnimation(elapsed)
-
-    -- Celestial Angel Wing breathing / proc flare animation (respects Design Opacity slider!)
+    -- 5. Angel Wings Celestial Breathing & Proc-Flare Animations (KEPT!)
     if self.wingLeft and self.wingRight and (JimJimHUDDB.showClassDesign ~= false) and (db.showClassArt ~= false) then
         local dAlpha = (JimJimHUDDB and JimJimHUDDB.designAlpha) or 0.90
-        self.wingPhase = (self.wingPhase or 0) + elapsed * 2.2
-        local breath = 0.5 + 0.5 * math.sin(self.wingPhase)
-        local flare = state.vigilActive or state.infusionActive or state.castActive or (state.echoCount >= 3) or state.hsActive
-        local wAlpha
-        if flare then
-            wAlpha = 1.00 * dAlpha
-            self.wingLeft:SetVertexColor(1.0, 0.98, 0.84)
-            self.wingRight:SetVertexColor(1.0, 0.98, 0.84)
-        elseif HUD.inCombat or state.activeSeal then
-            wAlpha = (0.88 + 0.12 * breath) * dAlpha
-            self.wingLeft:SetVertexColor(1.0, 0.94, 0.58)
-            self.wingRight:SetVertexColor(1.0, 0.94, 0.58)
+        local fElapsed = now - (state.wingFlareStart or 0)
+        if state.wingFlareStart > 0 and fElapsed >= 0 and fElapsed < state.wingFlareDur then
+            local p = fElapsed / state.wingFlareDur
+            local burst = (1.0 - p) * 0.95 * dAlpha
+            local fc = state.wingFlareColor
+            self.wingLeft:SetVertexColor(fc[1], fc[2], fc[3])
+            self.wingRight:SetVertexColor(fc[1], fc[2], fc[3])
+            self.wingLeft:SetAlpha(math.max(anyVisual and 0.55 * dAlpha or 0, burst))
+            self.wingRight:SetAlpha(math.max(anyVisual and 0.55 * dAlpha or 0, burst))
+        elseif anyVisual or HUD.inCombat then
+            state.wingBreathPhase = state.wingBreathPhase + elapsed * 2.2
+            local w = 0.5 + 0.5 * math.sin(state.wingBreathPhase)
+            local a = (HUD.inCombat and (0.58 + 0.24 * w) or (0.28 + 0.14 * w)) * dAlpha
+            self.wingLeft:SetVertexColor(1.0, 0.92, 0.52)
+            self.wingRight:SetVertexColor(1.0, 0.92, 0.52)
+            self.wingLeft:SetAlpha(a)
+            self.wingRight:SetAlpha(a)
         else
-            wAlpha = (0.76 + 0.12 * breath) * dAlpha
-            self.wingLeft:SetVertexColor(1.0, 0.90, 0.44)
-            self.wingRight:SetVertexColor(1.0, 0.90, 0.44)
+            self.wingLeft:SetAlpha(0)
+            self.wingRight:SetAlpha(0)
         end
-        self.wingLeft:SetAlpha(wAlpha)
-        self.wingRight:SetAlpha(wAlpha)
     end
-
-    -- Show or hide actionable alert banner
-    SetAlert(self, alertKey, alertText, ar or 1, ag or 0.3, ab or 0.25, alertSound)
 end
 
--- =========================================================================
--- Live Test / Preview Mode (simulates realistic combat per active spec!)
--- =========================================================================
 function P:UpdateTestMode(t, elapsed)
-    local db = GetDB()
-    local spec = state.spec
+    local demoIdx = (math.floor(t / 3.0) % #SEALS) + 1
+    local demoSeal = SEALS[demoIdx]
+    state.prevSeal = true
+    state.prevUW = true
+    state.prevHS = true
+    state.prevHW = true
+    state.prevHL = true
+    state.activeSeal = demoSeal.name
+    state.sealStart = t - 10
+    state.sealDur = 30
+    state.sealEnd = GetTime() + (30 - (t % 30))
+    self:OnUpdate(elapsed)
+end
 
-    -- Animated Seal countdown loop (30s compressed to 12s loop)
-    local sealPct = 1.0 - ((t % 12.0) / 12.0)
-    local sealRem = sealPct * 30.0
-    local demoSeal = (spec == "Protection") and SEAL_BY_NAME["Seal of Fury"]
-        or (spec == "Holy") and SEAL_BY_NAME["Seal of Wisdom"]
-        or SEAL_BY_NAME["Seal of Command"]
-
-    if db.showSealArc and demoSeal then
-        local c = demoSeal.color
-        self.sealArc:SetColor(c[1], c[2], c[3])
-        self.sealArc:SetValue(sealPct)
-        self.sealArc.valueText:SetText(string.format("%.1fs", sealRem))
-        self.sealArc.labelText:SetText(demoSeal.short)
-        local expiring = (sealRem <= (db.expiringThreshold or 5))
-        self.sealArc:SetPulse(expiring, THEME.crimson[1], THEME.crimson[2], THEME.crimson[3], 0.85)
-        self.sealArc:UpdateAnimation(elapsed)
-        self.sealBtn:SetDesaturated(false, 1.0)
-        self.sealBtn:SetRingColor(c[1], c[2], c[3], 1.0)
-        self.sealBtn:SetIcon(demoSeal.fallbackIcon)
+function P:OnTestModeChanged(on)
+    if not on then
+        state.prevSeal = false
+        state.prevUW = false
+        state.prevHS = false
+        state.prevHW = false
+        state.prevHL = false
+        ScanOutOfCombatBuffs()
     end
+    self:ApplyLayout()
+end
 
-    if db.showRightArc then
-        if spec == "Retribution" then
-            local swPct = (t % 3.2) / 3.2
-            local echoes = (math.floor(t / 1.6) % 4)
-            self.rightArc:SetColor(echoes == 3 and 1.0 or 1.0, echoes == 3 and 0.42 or 0.86, echoes == 3 and 0.21 or 0.46)
-            self.rightArc:SetValue(swPct)
-            self.rightArc:SetPulse(echoes == 3, 1.0, 0.42, 0.21, 0.85)
-            self.rightArc.valueText:SetText(string.format("%.1fs", 3.2 * (1 - swPct)))
-            self.rightArc.labelText:SetText("VEN x4")
-            self.rightArc:SetPipCount(db.showPips ~= false and 3 or 0)
-            for i = 1, 3 do
-                self.rightArc:SetPipState(i, i <= echoes, 1.0, 0.42, 0.21, echoes == 3 and i <= echoes)
-            end
-            if echoes == 3 then
-                self.twistBtn:SetPulse(true, 1.0, 0.42, 0.21)
-                SetAlert(self, "test_echo", "3 ECHOES — SWAP SEAL!  (Preview)", 1.0, 0.42, 0.21, false)
-            else
-                self.twistBtn:SetPulse(false)
-                SetAlert(self, "test_ret", "PREVIEW MODE  •  RETRIBUTION", 1.0, 0.82, 0.30, false)
-            end
-        elseif spec == "Protection" then
-            local hsPct = 1.0 - ((t % 10.0) / 10.0)
-            local charges = math.max(1, 4 - (math.floor(t / 2.2) % 4))
-            self.rightArc:SetColor(THEME.guardian[1], THEME.guardian[2], THEME.guardian[3])
-            self.rightArc:SetValue(hsPct)
-            self.rightArc:SetPulse(true, 1.0, 0.82, 0.30, 0.50)
-            self.rightArc.valueText:SetText(string.format("%.1fs", hsPct * 10.0))
-            self.rightArc.labelText:SetText("H-SHIELD")
-            self.rightArc:SetPipCount(db.showPips ~= false and 4 or 0)
-            for i = 1, 4 do
-                self.rightArc:SetPipState(i, i <= charges, THEME.guardian[1], THEME.guardian[2], THEME.guardian[3], charges == 1)
-            end
-            SetAlert(self, "test_prot", "PREVIEW MODE  •  PROTECTION", 0.22, 0.74, 0.98, false)
+function P:OnCombatChanged(inCombat)
+    if not inCombat then
+        ScanOutOfCombatBuffs()
+        self:UpdateReminders()
+        self:UpdateOathPartyIcons()
+    end
+end
+
+function P:OnSpellsOrTalentsChanged()
+    RefreshKnown()
+    self:ApplyLayout()
+end
+
+function P:OnSpecChanged()
+    RefreshKnown()
+    self:ApplyLayout()
+end
+
+-- =========================================================================
+-- Slash Subcommands (full PaladinSealHUD command parity under /jjh!)
+-- =========================================================================
+function P:HandleSlashCommand(cmd, arg)
+    arg = (arg or ""):lower()
+    if cmd == "uw" then
+        if arg == "test" then state.prevUW = not state.prevUW; state.prevSeal = state.prevUW; HUD:WakeUpdate(); HUD:Print("UW preview " .. (state.prevUW and "ON" or "OFF"))
+        elseif arg == "gate" then
+            local info = CM:ReadTrackedBuff("Unsealed Wrath")
+            HUD:Print(string.format("UW Gate: tracked=%s active=%s stacks=%s", tostring(info.tracked), tostring(info.active), tostring(info.stacks)))
         else
-            local vPct = 1.0 - ((t % 8.0) / 8.0)
-            self.rightArc:SetColor(1.0, 0.90, 0.42)
-            self.rightArc:SetValue(vPct)
-            self.rightArc:SetPulse(true, 1.0, 0.90, 0.42, 0.75)
-            self.rightArc.valueText:SetText(string.format("%.1fs", vPct * 30.0))
-            self.rightArc.labelText:SetText("VIGIL!")
-            self.rightArc:SetPipCount(0)
-            SetAlert(self, "test_holy", "LIGHT'S VIGIL — AOE HOLY SHOCK!  (Preview)", 1.0, 0.88, 0.36, false)
+            HUD:Print(string.format("Unsealed Wrath: talent=%s readable=%s stacks=%d baseSpeed=%.2f", tostring(state.hasUWTalent), tostring(state.echoReadable), state.echoStacks, state.lastKnownBaseSpeed))
         end
-        self.rightArc:UpdateAnimation(elapsed)
+        return true
+    elseif cmd == "hs" then
+        if arg == "test" then state.prevHS = not state.prevHS; HUD:WakeUpdate(); HUD:Print("Holy Shield preview " .. (state.prevHS and "ON" or "OFF"))
+        else HUD:Print(string.format("Holy Shield: known=%s active=%s charges=%d", tostring(state.hsKnown), tostring(state.hsActive), state.hsCharges)) end
+        return true
+    elseif cmd == "hw" then
+        if arg == "test" then state.prevHW = not state.prevHW; HUD:WakeUpdate(); HUD:Print("Hammer of Wrath preview " .. (state.prevHW and "ON" or "OFF"))
+        else HUD:Print(string.format("Hammer of Wrath: known=%s active=%s", tostring(state.howKnown), tostring(state.howActive))) end
+        return true
+    elseif cmd == "hl" then
+        if arg == "test" then state.prevHL = not state.prevHL; HUD:WakeUpdate(); HUD:Print("Holy preview " .. (state.prevHL and "ON" or "OFF"))
+        else HUD:Print(string.format("Holy: known=%s inf=%s vigil=%s df=%s", tostring(state.holyKnown), tostring(state.infActive), tostring(state.vigilActive), tostring(state.dfActive))) end
+        return true
+    elseif cmd == "br" then
+        if arg == "test" then state.prevBR = not state.prevBR; self:UpdateReminders(); self:UpdateOathPartyIcons(); HUD:Print("Buff Reminder preview " .. (state.prevBR and "ON" or "OFF"))
+        else HUD:Print(string.format("Buff Reminders: blessing=%s aura=%s rf=%s", tostring(state.hasAnyBlessing), tostring(state.hasRetAura), tostring(state.hasRF))) end
+        return true
     end
-
-    if self.wingLeft and self.wingRight and (JimJimHUDDB.showClassDesign ~= false) and (db.showClassArt ~= false) then
-        local dAlpha = (JimJimHUDDB and JimJimHUDDB.designAlpha) or 0.90
-        local breath = 0.5 + 0.5 * math.sin(t * 3.0)
-        self.wingLeft:SetVertexColor(1.0, 0.96, 0.74)
-        self.wingRight:SetVertexColor(1.0, 0.96, 0.74)
-        self.wingLeft:SetAlpha((0.86 + 0.14 * breath) * dAlpha)
-        self.wingRight:SetAlpha((0.86 + 0.14 * breath) * dAlpha)
-    end
-
-    self.auraBtn:SetDesaturated(false, 1.0)
-    self.auraBtn:ResetRingColor()
-    self.auraBtn:SetPulse(false)
-    self.auraBtn.labelText:SetText("")
-    self.rightCapBtn:UpdateAnimation(elapsed)
-    self.twistBtn:UpdateAnimation(elapsed)
-    self.sealBtn:UpdateAnimation(elapsed)
-end
-
--- =========================================================================
--- Paladin Options Tab (plugged into Options.lua Tab 3!)
--- =========================================================================
-local optWidgets = {}
-
-local function CyclePreference(key, list)
-    if #list == 0 then return end
-    local cdb = GetCharDB()
-    local cur = cdb[key]
-    local nextIdx = 1
-    for i, item in ipairs(list) do
-        if item.name == cur then
-            nextIdx = (i % #list) + 1
-            break
-        end
-    end
-    cdb[key] = list[nextIdx].name
-    P:BindInteractiveButtons()
-    P:RefreshOptions()
-end
-
-function P:BuildOptionsPanel(panel, O)
-    local db = GetDB()
-    O.CreateSectionHeader(panel, "Seal & Spec Arcs", 0, -4, 500)
-
-    optWidgets.showSealArc = O.CreateCheck(panel, "Left Seal Timer Arc", 0, -28,
-        function() return db.showSealArc end,
-        function(v) db.showSealArc = v; P:ApplyLayout() end)
-
-    optWidgets.showRightArc = O.CreateCheck(panel, "Right Spec Arc (Swing / Holy Shield / Vigil)", 220, -28,
-        function() return db.showRightArc end,
-        function(v) db.showRightArc = v; P:ApplyLayout() end)
-
-    optWidgets.showPips = O.CreateCheck(panel, "Echo & Holy Shield Charge Gems", 0, -54,
-        function() return db.showPips ~= false end,
-        function(v) db.showPips = v; P:ApplyLayout() end)
-
-    optWidgets.estEchoes = O.CreateCheck(panel, "Combat-Safe Echo Estimation (Ret)", 220, -54,
-        function() return db.estimateEchoes ~= false end,
-        function(v) db.estimateEchoes = v end)
-
-    optWidgets.showHolyFSR = O.CreateCheck(panel, "5-Second Mana Rule Ticker (Holy)", 0, -80,
-        function() return db.showHolyFSR == true end,
-        function(v) db.showHolyFSR = v end)
-
-    optWidgets.showCastBar = O.CreateCheck(panel, "Right Arc Cast / Channel Bar", 220, -80,
-        function() return db.showCastBar ~= false end,
-        function(v) db.showCastBar = v end)
-
-    O.CreateSectionHeader(panel, "Buff & Aura Dock / Cooldown Crescent", 0, -112, 500)
-
-    optWidgets.showButtons = O.CreateCheck(panel, "Interactive Seal, Aura & Buff Dock Buttons", 0, -134,
-        function() return db.showButtons ~= false end,
-        function(v) db.showButtons = v; P:ApplyLayout() end)
-
-    optWidgets.showCD = O.CreateCheck(panel, "Bottom Cooldown Crescent", 252, -134,
-        function() return db.showCooldownRow ~= false end,
-        function(v) db.showCooldownRow = v; P:ApplyLayout() end)
-
-    optWidgets.showClassArt = O.CreateCheck(panel, "Show Angelic Wings Design", 0, -158,
-        function() return db.showClassArt ~= false end,
-        function(v) db.showClassArt = v; P:ApplyLayout() end)
-
-    O.CreateSectionHeader(panel, "Alerts & Reminders", 0, -188, 500)
-
-    optWidgets.alAura = O.CreateCheck(panel, "Missing Aura Alert", 0, -210,
-        function() return db.alertMissingAura end,
-        function(v) db.alertMissingAura = v end)
-
-    optWidgets.alSeal = O.CreateCheck(panel, "Missing Seal Alert (Combat)", 220, -210,
-        function() return db.alertMissingSeal end,
-        function(v) db.alertMissingSeal = v end)
-
-    optWidgets.alExp = O.CreateCheck(panel, "Expiring Seal Warning", 0, -234,
-        function() return db.alertExpiringSeal end,
-        function(v) db.alertExpiringSeal = v end)
-
-    optWidgets.alRF = O.CreateCheck(panel, "Missing Righteous Fury (Prot)", 220, -234,
-        function() return db.alertMissingRF end,
-        function(v) db.alertMissingRF = v end)
-
-    optWidgets.alBless = O.CreateCheck(panel, "Missing Self-Blessing (OOC)", 0, -258,
-        function() return db.alertMissingBlessing end,
-        function(v) db.alertMissingBlessing = v end)
-
-    optWidgets.alEcho = O.CreateCheck(panel, "3-Echo Swap Callout (Ret)", 220, -258,
-        function() return db.alertEchoSwap end,
-        function(v) db.alertEchoSwap = v end)
-
-    optWidgets.alHoly = O.CreateCheck(panel, "Vigil & Infusion Callouts (Holy)", 0, -282,
-        function() return db.alertHolyProcs end,
-        function(v) db.alertHolyProcs = v end)
-
-    optWidgets.expSlider = O.CreateSlider(panel, "Expiring Seal Threshold", 252, -280, 224, 3, 10, 1, "%d sec",
-        function() return db.expiringThreshold or 5 end,
-        function(v) db.expiringThreshold = v end)
-
-    O.CreateSectionHeader(panel, "Button Defaults (Known Spells Only)", 0, -326, 500)
-
-    local note = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    note:SetPoint("TOPLEFT", 0, -344)
-    note:SetText("Tip: Right-click any Seal, Aura, or Blessing medallion on the HUD out of combat to switch.")
-
-    optWidgets.prefSealBtn = O.CreateActionButton(panel, "Primary Seal", 0, -360, 232, 24, function()
-        CyclePreference("preferredSeal", state.knownSeals)
-    end)
-    optWidgets.twistSealBtn = O.CreateActionButton(panel, "Twist Seal", 246, -360, 232, 24, function()
-        CyclePreference("twistSeal", state.knownSeals)
-    end)
-    optWidgets.prefAuraBtn = O.CreateActionButton(panel, "Primary Aura", 0, -388, 232, 24, function()
-        CyclePreference("preferredAura", state.knownAuras)
-    end)
-    optWidgets.prefBlessBtn = O.CreateActionButton(panel, "Self-Blessing", 246, -388, 232, 24, function()
-        CyclePreference("preferredBlessing", state.knownBlessings)
-    end)
-
-    self:RefreshOptions()
-end
-
-function P:RefreshOptions()
-    for k, w in pairs(optWidgets) do
-        if w.Refresh then w:Refresh() end
-    end
-    local cdb = GetCharDB()
-    if optWidgets.prefSealBtn then
-        optWidgets.prefSealBtn:SetText("Seal: " .. (cdb.preferredSeal or "None"))
-    end
-    if optWidgets.twistSealBtn then
-        optWidgets.twistSealBtn:SetText("Twist: " .. (cdb.twistSeal or "None"))
-    end
-    if optWidgets.prefAuraBtn then
-        optWidgets.prefAuraBtn:SetText("Aura: " .. (cdb.preferredAura or "None"))
-    end
-    if optWidgets.prefBlessBtn then
-        optWidgets.prefBlessBtn:SetText("Bless: " .. (cdb.preferredBlessing or "None"))
-    end
+    return false
 end
 
 function P:PrintDebug()
-    HUD:Print(string.format("Paladin: Spec=%s Seals=%d Auras=%d Blessings=%d CDs=%d UnsealedWrath=%s Shieldsworn=%s",
-        tostring(state.spec), #state.knownSeals, #state.knownAuras, #state.knownBlessings, #state.cdSpells,
-        tostring(state.hasUnsealedWrath), tostring(state.hasShieldsworn)))
-    HUD:Print(string.format("State: Seal=%s Aura=%s RF=%s HS=%s(%d) Echo=%d(%s)",
-        tostring(state.activeSeal), tostring(state.activeAura and state.activeAura.name),
-        tostring(state.hasRighteousFury), tostring(state.hsActive), state.hsCharges,
-        state.echoCount, tostring(state.echoSeal)))
+    HUD:Print(string.format("Paladin v2: Seal=%s UW=%s(stacks=%d,spd=%.2f) HS=%s Holy=%s HoW=%s",
+        tostring(state.activeSeal), tostring(state.hasUWTalent), state.echoStacks, state.lastKnownBaseSpeed,
+        tostring(state.hsKnown), tostring(state.holyKnown), tostring(state.howKnown)))
+end
+
+-- =========================================================================
+-- Dedicated Paladin Sidebar Tabs (matching PaladinSealHUD v1.7.6!)
+-- =========================================================================
+function P:BuildSidebarTabs(O)
+    local db = GetDB()
+
+    -- Tab 1: Seal Timer
+    O.AddTab("seal", "Seal Timer", "Interface\\Icons\\Ability_ThunderBolt", function(p)
+        O.CreateSectionHeader(p, "General", 0, -4, 452)
+        O.CreateToggle(p, "Show the Seal timer", "Enable the sleek curved Seal timer arc.", 0, -26, 214, function() return db.showSealTimer end, function(v) db.showSealTimer = v; HUD:WakeUpdate() end)
+        O.CreateDropdown(p, "Arc position", "Place Seal arc Left, Right, Top, or mirrored Both sides.", 234, -26, 214,
+            { { value = "LEFT", label = "Left" }, { value = "RIGHT", label = "Right" }, { value = "TOP", label = "Top" }, { value = "BOTH", label = "Both sides" } },
+            function() return db.sealPos end, function(v) db.sealPos = v; P:ApplyLayout() end)
+        O.CreateToggle(p, "Show the arc", "Display the glowing curved arc.", 0, -54, 214, function() return db.showSealArc end, function(v) db.showSealArc = v; P:ApplyLayout() end)
+        O.CreateToggle(p, "Show the Seal icon", "Display the framed Seal icon on the arc.", 234, -54, 214, function() return db.showSealIcon end, function(v) db.showSealIcon = v; P:ApplyLayout() end)
+        O.CreateToggle(p, "Show countdown number", "Show numeric seconds left.", 0, -82, 214, function() return db.showSealNumber end, function(v) db.showSealNumber = v; P:ApplyLayout() end)
+        O.CreateToggle(p, "Only show in combat", "Hide Seal timer outside combat.", 234, -82, 214, function() return db.onlyInCombat end, function(v) db.onlyInCombat = v end)
+
+        O.CreateSectionHeader(p, "Countdown & Warnings", 0, -118, 452)
+        O.CreateDropdown(p, "Icon countdown", "How the Seal icon shows remaining time.", 0, -140, 214, COUNTDOWN_MODES, function() return db.iconCountdown end, function(v) db.iconCountdown = v; P:ApplyLayout() end)
+        O.CreateDropdown(p, "Number shows", "Track Seal time, Echo time, or both.", 234, -140, 214,
+            { { value = "SEAL", label = "Seal" }, { value = "ECHO", label = "Echo" }, { value = "ECHO_ELSE_SEAL", label = "Echo, else Seal" }, { value = "BOTH", label = "Both" } },
+            function() return db.numberShows end, function(v) db.numberShows = v end)
+        O.CreateToggle(p, "Low-time flash (5s)", "Flash Seal icon in the last 5 seconds.", 0, -168, 214, function() return db.lowTimeFlash end, function(v) db.lowTimeFlash = v end)
+        O.CreateToggle(p, "Low-time sound (5s)", "Play warning sound in the last 5 seconds.", 234, -168, 214, function() return db.lowTimeSound end, function(v) db.lowTimeSound = v end)
+
+        O.CreateSectionHeader(p, "Seal Colors (8 Seals)", 0, -204, 452)
+        for i, s in ipairs(SEALS) do
+            local known = C.IsSpellKnownByName(s.name)
+            O.CreateColorSwatches(p, s.name, (known and known.icon) or s.fallbackIcon, 0, -226 - (i - 1) * 33, 452, s.color,
+                function() return db.sealColors[s.name] or "default" end,
+                function(cid) db.sealColors[s.name] = cid; HUD:WakeUpdate() end)
+        end
+
+        O.CreateSectionHeader(p, "Size, Opacity & Wings", 0, -500, 452)
+        O.CreateStepper(p, "Timer size", "Scale Seal arc size.", 0, -522, 214, 50, 250, 10, "%d%%", function() return db.timerSize end, function(v) db.timerSize = v; P:ApplyLayout() end)
+        O.CreateStepper(p, "Icon size", "Scale Seal icon size.", 234, -522, 214, 50, 250, 10, "%d%%", function() return db.iconSize end, function(v) db.iconSize = v; P:ApplyLayout() end)
+        O.CreateStepper(p, "Number size", "Scale countdown text size.", 0, -550, 214, 50, 250, 10, "%d%%", function() return db.numberSize end, function(v) db.numberSize = v; P:ApplyLayout() end)
+        O.CreateStepper(p, "HUD Opacity", "Opacity of Paladin arcs & icons.", 234, -550, 214, 10, 100, 5, "%d%%", function() return db.hudOpacity end, function(v) db.hudOpacity = v; P:ApplyLayout() end)
+        O.CreateToggle(p, "Angel Wings & Proc Flare", "Keep the glowing edge-aligned angel wings animation.", 0, -578, 250, function() return db.showClassArt end, function(v) db.showClassArt = v; P:ApplyLayout() end)
+    end)
+
+    -- Tab 2: Unsealed Wrath
+    O.AddTab("uw", "Unsealed Wrath", "Interface\\Icons\\Ability_Warrior_InnerRage", function(p)
+        O.CreateSectionHeader(p, "Assistant", 0, -4, 452)
+        O.CreateToggle(p, "Enable Assistant", "Track stored Seal Echoes and swap calls.", 0, -26, 214, function() return db.uwEnabled end, function(v) db.uwEnabled = v end)
+        O.CreateToggle(p, "Automatic Talent Detection", "Auto-enable when Unsealed Wrath is talented.", 234, -26, 214, function() return db.uwAutoDetect end, function(v) db.uwAutoDetect = v end)
+        O.CreateToggle(p, "Manual Override", "Force assistant on even without talent.", 0, -54, 214, function() return db.uwManualOverride end, function(v) db.uwManualOverride = v end)
+        O.CreateToggle(p, "Show Stack Counter", "Display 3 square Echo pips.", 234, -54, 214, function() return db.uwShowStacks end, function(v) db.uwShowStacks = v end)
+        O.CreateToggle(p, "Show Echo Icon", "Show a second icon for stored Echo Seal.", 0, -82, 214, function() return db.uwShowEchoIcon end, function(v) db.uwShowEchoIcon = v end)
+        O.CreateDropdown(p, "Echo Icon Position", "Horizontal beside Seal or Vertical above it.", 234, -82, 214,
+            { { value = "HORIZONTAL", label = "Horizontal" }, { value = "VERTICAL", label = "Vertical" } },
+            function() return db.uwEchoPos end, function(v) db.uwEchoPos = v; P:ApplyLayout() end)
+        O.CreateDropdown(p, "Switch Seal at", "Manual stack threshold when bracket is not Auto.", 0, -110, 214,
+            { { value = 2, label = "2 stacks" }, { value = 3, label = "3 stacks" } },
+            function() return db.uwSwitchStacks end, function(v) db.uwSwitchStacks = v end)
+        O.CreateStepper(p, "Text size", "Size of Switch Seal call & weapon line.", 234, -110, 214, 50, 250, 10, "%d%%", function() return db.uwTextSize end, function(v) db.uwTextSize = v; P:ApplyLayout() end)
+
+        O.CreateSectionHeader(p, "Weapon Speed Bracket", 0, -150, 452)
+        O.CreateToggle(p, "Switch Seal Indicator", "Show USE RIGHTEOUSNESS / COMMAND / FURY.", 0, -172, 214, function() return db.uwShowCall end, function(v) db.uwShowCall = v end)
+        O.CreateToggle(p, "Show weapon line", "Show recommended pair under the call.", 234, -172, 214, function() return db.uwShowWeaponLine end, function(v) db.uwShowWeaponLine = v end)
+        O.CreateDropdown(p, "Bracket", "Auto reads un-hasted MH tooltip speed.", 0, -200, 240,
+            { { value = "AUTO", label = "Automatic" }, { value = "fast", label = "2.5 or faster" }, { value = "mid", label = "2.6 to 3.2" }, { value = "slow", label = "3.3 or slower" } },
+            function() return db.uwBracket end, function(v) db.uwBracket = v end)
+        local curB = GetActiveBracket()
+        for i, br in ipairs(UW_BRACKETS) do
+            local row = p:CreateFontString(nil, "OVERLAY", (br.id == curB.id) and "GameFontNormalSmall" or "GameFontDisableSmall")
+            row:SetPoint("TOPLEFT", 4, -238 - (i - 1) * 20)
+            row:SetText(string.format("%s — Keep %s x%d, swap to %s x%d (%s)", br.label, br.keep, br.keepN, br.swap, br.swapN, br.example))
+        end
+        O.CreateActionButton(p, "Preview UW", 0, -312, 140, 24, function() state.prevUW = not state.prevUW; state.prevSeal = state.prevUW; HUD:WakeUpdate() end)
+    end)
+
+    -- Tab 3: Holy Shield
+    O.AddTab("hs", "Holy Shield", "Interface\\Icons\\Spell_Holy_BlessingOfProtection", function(p)
+        O.CreateSectionHeader(p, "Tracker", 0, -4, 452)
+        O.CreateToggle(p, "Enable Holy Shield tracker", "Own arc with time left & charge pips.", 0, -26, 214, function() return db.hsEnabled end, function(v) db.hsEnabled = v end)
+        O.CreateToggle(p, "Automatic detection", "Auto-enable when Holy Shield is known.", 234, -26, 214, function() return db.hsAutoDetect end, function(v) db.hsAutoDetect = v end)
+        O.CreateDropdown(p, "Arc position", "Position relative to the Seal arc.", 0, -54, 214,
+            { { value = "OPPOSITE", label = "Opposite Seal" }, { value = "TOGETHER", label = "Together" }, { value = "LEFT", label = "Left" }, { value = "RIGHT", label = "Right" } },
+            function() return db.hsPos end, function(v) db.hsPos = v; P:ApplyLayout() end)
+        O.CreateToggle(p, "Show charges", "Show 4 charge pips under the icon.", 234, -54, 214, function() return db.hsShowCharges end, function(v) db.hsShowCharges = v end)
+        O.CreateToggle(p, "Show arc", "Show curved duration arc.", 0, -82, 214, function() return db.hsShowArc end, function(v) db.hsShowArc = v; P:ApplyLayout() end)
+        O.CreateToggle(p, "Show icon", "Show Holy Shield icon.", 234, -82, 214, function() return db.hsShowIcon end, function(v) db.hsShowIcon = v; P:ApplyLayout() end)
+        O.CreateToggle(p, "Show number", "Show countdown seconds.", 0, -110, 214, function() return db.hsShowNumber end, function(v) db.hsShowNumber = v; P:ApplyLayout() end)
+        O.CreateDropdown(p, "Icon countdown", "Countdown display mode.", 234, -110, 214, COUNTDOWN_MODES, function() return db.hsCountdown end, function(v) db.hsCountdown = v; P:ApplyLayout() end)
+        O.CreateColorSwatches(p, "Holy Shield", "Interface\\Icons\\Spell_Holy_BlessingOfProtection", 0, -148, 452, { 0.48, 0.84, 1.00 }, function() return db.hsColor end, function(cid) db.hsColor = cid; HUD:WakeUpdate() end)
+        O.CreateStepper(p, "Arc size", "Scale Holy Shield arc.", 0, -194, 214, 50, 250, 10, "%d%%", function() return db.hsArcSize end, function(v) db.hsArcSize = v; P:ApplyLayout() end)
+        O.CreateStepper(p, "Icon size", "Scale Holy Shield icon.", 234, -194, 214, 50, 250, 10, "%d%%", function() return db.hsIconSize end, function(v) db.hsIconSize = v; P:ApplyLayout() end)
+        O.CreateActionButton(p, "Preview Holy Shield", 0, -234, 160, 24, function() state.prevHS = not state.prevHS; HUD:WakeUpdate() end)
+    end)
+
+    -- Tab 4: Hammer of Wrath
+    O.AddTab("how", "Hammer of Wrath", "Interface\\Icons\\Ability_ThunderClap", function(p)
+        O.CreateSectionHeader(p, "Execute Icon (<=20% Target HP)", 0, -4, 452)
+        O.CreateToggle(p, "Enable Hammer of Wrath icon", "Show while target is at or below 20% HP.", 0, -26, 230, function() return db.howEnabled end, function(v) db.howEnabled = v end)
+        O.CreateToggle(p, "Gold glow", "Soft pulsing gold glow around the icon.", 244, -26, 204, function() return db.howGlow end, function(v) db.howGlow = v end)
+        O.CreateToggle(p, "Hide while on cooldown", "Hide after casting until ready again.", 0, -54, 230, function() return db.howHideOnCD end, function(v) db.howHideOnCD = v end)
+        O.CreateDropdown(p, "Position", "Default tip of Seal arc.", 0, -86, 214, { { value = "ABOVE", label = "Above" }, { value = "BELOW", label = "Below" } }, function() return db.howPos end, function(v) db.howPos = v; P:ApplyLayout() end)
+        O.CreateStepper(p, "Icon size", "Scale Hammer of Wrath icon.", 234, -86, 214, 50, 250, 10, "%d%%", function() return db.howIconSize end, function(v) db.howIconSize = v; P:ApplyLayout() end)
+        O.CreateActionButton(p, "Preview Hammer", 0, -126, 150, 24, function() state.prevHW = not state.prevHW; HUD:WakeUpdate() end)
+    end)
+
+    -- Tab 5: Holy
+    O.AddTab("holy", "Holy", "Interface\\Icons\\Spell_Holy_SearingLight", function(p)
+        O.CreateSectionHeader(p, "Three Arcs & Procs", 0, -4, 452)
+        O.CreateToggle(p, "Enable Holy tracking", "Track Infusion of Light, Light's Vigil & Divine Favor.", 0, -26, 230, function() return db.hlEnabled end, function(v) db.hlEnabled = v end)
+        O.CreateToggle(p, "Automatic detection", "Auto-enable when Holy Shock is known.", 244, -26, 204, function() return db.hlAutoDetect end, function(v) db.hlAutoDetect = v end)
+        O.CreateToggle(p, "Show Infusion of Light", "Arc while Infusion of Light is up.", 0, -54, 214, function() return db.hlShowInfusion end, function(v) db.hlShowInfusion = v end)
+        O.CreateDropdown(p, "Infusion position", "Left, Right, or Top (max 2/side).", 234, -54, 214, { { value = "LEFT", label = "Left" }, { value = "TOP", label = "Top" }, { value = "RIGHT", label = "Right" } }, function() return db.hlInfusionPos end, function(v) db.hlInfusionPos = v; P:ApplyLayout() end)
+        O.CreateToggle(p, "Show Light's Vigil", "Arc while Light's Vigil is active.", 0, -82, 214, function() return db.hlShowVigil end, function(v) db.hlShowVigil = v end)
+        O.CreateDropdown(p, "Vigil position", "Left, Right, or Top (max 2/side).", 234, -82, 214, { { value = "LEFT", label = "Left" }, { value = "TOP", label = "Top" }, { value = "RIGHT", label = "Right" } }, function() return db.hlVigilPos end, function(v) db.hlVigilPos = v; P:ApplyLayout() end)
+        O.CreateToggle(p, "Divine Favor icon", "Show icon while Divine Favor is up.", 0, -110, 214, function() return db.hlShowDF end, function(v) db.hlShowDF = v end)
+        O.CreateToggle(p, "Divine Favor glow", "Gold glow around Divine Favor.", 234, -110, 214, function() return db.hlDFGlow end, function(v) db.hlDFGlow = v end)
+        O.CreateColorSwatches(p, "Infusion of Light", "Interface\\Icons\\Spell_Holy_FlashHeal", 0, -148, 452, { 1.00, 0.90, 0.56 }, function() return db.hlInfusionColor end, function(cid) db.hlInfusionColor = cid; HUD:WakeUpdate() end)
+        O.CreateColorSwatches(p, "Light's Vigil", "Interface\\Icons\\Spell_Holy_SearingLight", 0, -184, 452, { 0.42, 0.84, 1.00 }, function() return db.hlVigilColor end, function(cid) db.hlVigilColor = cid; HUD:WakeUpdate() end)
+        O.CreateActionButton(p, "Preview Holy Arcs", 0, -228, 150, 24, function() state.prevHL = not state.prevHL; HUD:WakeUpdate() end)
+    end)
+
+    -- Tab 6: Buff Reminders
+    O.AddTab("reminders", "Buff Reminders", "Interface\\Icons\\Spell_Magic_MageArmor", function(p)
+        O.CreateSectionHeader(p, "Out-of-Combat Clickable Reminders", 0, -4, 452)
+        O.CreateToggle(p, "Enable buff reminders", "Pop up only when missing out of combat.", 0, -26, 214, function() return db.brEnabled end, function(v) db.brEnabled = v; P:UpdateReminders() end)
+        O.CreateDropdown(p, "Spec", "Auto-pick default Blessing & Aura by spec.", 234, -26, 214,
+            { { value = "AUTO", label = "Automatic" }, { value = "Protection", label = "Protection" }, { value = "Retribution", label = "Retribution" }, { value = "Holy", label = "Holy" } },
+            function() return db.brSpec end, function(v) db.brSpec = v; P:UpdateReminders() end)
+        O.CreateToggle(p, "Blessing reminder", "Remind if self Blessing (or Greater) is missing.", 0, -54, 214, function() return db.brShowBlessing end, function(v) db.brShowBlessing = v; P:UpdateReminders() end)
+        O.CreateDropdown(p, "Which Blessing", "Choose spec default or a specific Blessing.", 234, -54, 214, BLESSING_LIST, function() return db.brBlessing end, function(v) db.brBlessing = v; P:UpdateReminders() end)
+        O.CreateToggle(p, "Retribution Aura", "Remind when Retribution Aura is missing.", 0, -82, 214, function() return db.brShowAura end, function(v) db.brShowAura = v; P:UpdateReminders() end)
+        O.CreateToggle(p, "Righteous Fury (Prot)", "Remind when Righteous Fury is missing.", 234, -82, 214, function() return db.brShowRF end, function(v) db.brShowRF = v; P:UpdateReminders() end)
+        O.CreateToggle(p, "Oath of Light on party frames", "One-click Oath icon on group frames missing it.", 0, -110, 240, function() return db.brOathParty end, function(v) db.brOathParty = v; P:UpdateOathPartyIcons() end)
+        O.CreateStepper(p, "Icon size", "Scale reminder icons.", 234, -110, 214, 50, 250, 10, "%d%%", function() return db.brIconSize end, function(v) db.brIconSize = v; P:UpdateReminders() end)
+        O.CreateActionButton(p, "Preview Reminders", 0, -150, 150, 24, function() state.prevBR = not state.prevBR; P:UpdateReminders(); P:UpdateOathPartyIcons() end)
+    end)
 end
