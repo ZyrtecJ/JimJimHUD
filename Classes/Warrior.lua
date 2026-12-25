@@ -135,6 +135,7 @@ local state = {
     upNowEnd = {},
     -- Per-mob Debuff Tracker: mobTimers[guid][debuffName] = { endTime, dur, stacks, mobName }
     mobTimers = {},
+    pendingDebuffs = {}, -- Backport from ForeverWarriorHUD: UNIT_COMBAT miss cancellation!
     clapMobOrder = {}, -- WoW Forever 4-mob cap tracker
     -- Shockwave / High-Rage Simmer animation state (KEPT!)
     roarStart = 0, roarDur = 1.25, roarColor = { 1, 0.24, 0.12 }, roarPhase = 0,
@@ -177,7 +178,14 @@ end
 local function RefreshShield()
     state.hasShield = false
     local itemID = GetInventoryItemID and GetInventoryItemID("player", 17)
-    if not itemID or C.IsSecret(itemID) then return end
+    if not itemID or C.IsSecret(itemID) then
+        -- Backport from ForeverWarriorHUD: OffhandHasWeapon fallback when itemID is hidden in combat
+        if OffhandHasWeapon then
+            local ok, hasW = pcall(OffhandHasWeapon)
+            if ok and hasW and not C.IsSecret(hasW) then state.hasShield = false end
+        end
+        return
+    end
     local _, _, _, _, _, classID, subClassID
     if C_Item and C_Item.GetItemInfoInstant then
         _, _, _, _, _, classID, subClassID = C_Item.GetItemInfoInstant(itemID)
@@ -389,6 +397,7 @@ local function RecordMobDebuff(debuffName, mobGUID, mobName, dur, stacks)
     local now = GetTime()
     if not state.mobTimers[mobGUID] then state.mobTimers[mobGUID] = {} end
     local prev = state.mobTimers[mobGUID][debuffName]
+    state.pendingDebuffs[debuffName] = { guid = mobGUID, prev = prev, time = now }
     local st = stacks or ((prev and prev.endTime > now) and (prev.stacks or 1) or 1)
     if debuffName == "Sunder Armor" then
         st = math.min(5, (prev and prev.endTime > now) and ((prev.stacks or 0) + 1) or 1)
@@ -631,6 +640,7 @@ function W:Init(anchor)
     ev:RegisterUnitEvent("UNIT_MAXPOWER", "player")
     ev:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
     ev:RegisterUnitEvent("UNIT_AURA", "player")
+    pcall(ev.RegisterUnitEvent, ev, "UNIT_COMBAT", "target")
     ev:RegisterEvent("UPDATE_SHAPESHIFT_FORM")
     ev:RegisterEvent("BAG_UPDATE_DELAYED")
     ev:RegisterEvent("PLAYER_LEVEL_UP")
@@ -640,6 +650,19 @@ function W:Init(anchor)
             if arg1 == "player" then SyncRage(); HUD:WakeUpdate() end
         elseif event == "UNIT_SPELLCAST_SUCCEEDED" and arg1 == "player" and arg3 then
             OnSpellSucceeded(arg3)
+        elseif event == "UNIT_COMBAT" and arg1 == "target" and not C.IsSecret(arg2) then
+            -- Backport from ForeverWarriorHUD: cancel debuff timers on DODGE/PARRY/MISS/RESIST/IMMUNE!
+            if arg2 == "DODGE" or arg2 == "PARRY" or arg2 == "MISS" or arg2 == "RESIST" or arg2 == "IMMUNE" or arg2 == "EVADE" or arg2 == "DEFLECT" or arg2 == "REFLECT" then
+                local now = GetTime()
+                for dName, pend in pairs(state.pendingDebuffs) do
+                    if (now - pend.time) <= 0.35 then
+                        if state.mobTimers[pend.guid] then
+                            state.mobTimers[pend.guid][dName] = pend.prev
+                        end
+                        state.pendingDebuffs[dName] = nil
+                    end
+                end
+            end
         elseif event == "UNIT_AURA" and arg1 == "player" then
             if not InCombatLockdown() then SyncOOCBuffs() end
         elseif event == "UPDATE_SHAPESHIFT_FORM" then

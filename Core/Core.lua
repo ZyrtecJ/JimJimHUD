@@ -3,7 +3,7 @@ local ADDON_NAME, HUD = ...
 local C = HUD.Compat
 local SD = HUD.SpecDetector
 
-HUD.version = "2.1.0"
+HUD.version = "2.2.0"
 HUD.classModules = {}
 HUD.activeModule = nil
 HUD.testMode = false
@@ -605,7 +605,7 @@ local function RegisterSlashCommands()
                 HUD:Print("Usage: /jjh profile <save|load|list> [name]")
             end
         elseif cmd == "new" then
-            HUD:Print("v2.1.0: Warcry-parity Warrior v2.0, Run Report (all classes), Tank-Spec-Only Tools (Prot War/Pal), Arrow-key Edit Mode, Profiles & Share Codes!")
+            HUD:Print("v2.2.0: Shaman v2.0 (ShamanForever parity: Totem Sets, Range, Windfury alerts, Purge, Flame Shock, MW, Tremor, Reagents) + 16001 accuracy backports (per-icon CDM, auraInstanceID, parry haste, UNIT_COMBAT miss detection)!")
         elseif cmd == "bars" or cmd == "hp" then
             JimJimHUDDB.showResourceArcs = not JimJimHUDDB.showResourceArcs
             HUD:ApplyLayout()

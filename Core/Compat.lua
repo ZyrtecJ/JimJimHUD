@@ -894,13 +894,17 @@ local RACIAL_DEFS = {
     NightElf = { { name = "Elune's Light",         dur = 15, color = { 0.46, 0.78, 1.00 }, icon = "Interface\\Icons\\Spell_Nature_StarFall" },
                  { name = "Shadowmeld",            dur = 10, color = { 0.50, 0.44, 0.96 }, icon = "Interface\\Icons\\Ability_Ambush" } },
     Orc      = { { name = "Blood Fury",            dur = 15, color = { 1.00, 0.52, 0.16 }, icon = "Interface\\Icons\\Racial_Orc_BerserkerStrength" } },
-    Troll    = { { name = "Berserking",            dur = 10, color = { 0.98, 0.42, 0.74 }, icon = "Interface\\Icons\\Racial_Troll_Berserk" } },
+    Troll    = { { name = "Berserking",            dur = 10, color = { 0.98, 0.42, 0.74 }, icon = "Interface\\Icons\\Racial_Troll_Berserk" },
+                 { name = "Rapid Regeneration",    dur = 15, color = { 0.34, 0.90, 0.56 }, icon = "Interface\\Icons\\Spell_Nature_Regenerate" } },
     Gnome    = { { name = "Eureka!",               dur = 8,  color = { 0.28, 0.92, 0.72 }, icon = "Interface\\Icons\\INV_Misc_Gear_08" },
                  { name = "Escape Artist",         dur = 1,  color = { 0.30, 0.88, 0.76 }, icon = "Interface\\Icons\\Ability_Rogue_Trip" } },
     Human    = { { name = "Perception",            dur = 20, color = { 0.74, 0.56, 0.98 }, icon = "Interface\\Icons\\Spell_Nature_Sleep" } },
     Scourge  = { { name = "Cannibalize",           dur = 10, color = { 0.56, 0.92, 0.34 }, icon = "Interface\\Icons\\Ability_Racial_Cannibalize" },
-                 { name = "Will of the Forsaken",  dur = 5,  color = { 0.68, 0.44, 0.96 }, icon = "Interface\\Icons\\Spell_Shadow_RaiseDead" } },
-    Tauren   = { { name = "War Stomp",             dur = 2,  color = { 0.98, 0.78, 0.42 }, icon = "Interface\\Icons\\Ability_WarStomp" } },
+                 { name = "Will of the Forsaken",  dur = 5,  color = { 0.68, 0.44, 0.96 }, icon = "Interface\\Icons\\Spell_Shadow_RaiseDead" },
+                 { name = "Shatter Curse",         dur = 10, color = { 0.64, 0.46, 0.98 }, icon = "Interface\\Icons\\Spell_Shadow_RemoveCurse" } },
+    Tauren   = { { name = "War Stomp",             dur = 2,  color = { 0.98, 0.78, 0.42 }, icon = "Interface\\Icons\\Ability_WarStomp" },
+                 { name = "Skysight",              dur = 15, color = { 0.58, 0.86, 1.00 }, icon = "Interface\\Icons\\Spell_Nature_Farsight" },
+                 { name = "Walk on Air",           dur = 10, color = { 0.68, 0.94, 1.00 }, icon = "Interface\\Icons\\Spell_Nature_FeatherFall" } },
 }
 
 function C.GetPlayerRacialInfo()
@@ -976,6 +980,57 @@ function C.GetUnitNameSafe(unit)
     local ok, n = pcall(UnitName, unit)
     if ok and n and not C.IsSecret(n) then return C.SafeString(n) end
     return nil
+end
+
+-- Secret-safe item count by itemID (for reagents: Ankh 17030, Shiny Fish Scales 17057, Fish Oil 17058)
+function C.GetItemCountByID(itemID)
+    if not itemID then return 0 end
+    if C_Item and C_Item.GetItemCount then
+        local ok, cnt = pcall(C_Item.GetItemCount, itemID, false, false)
+        if ok and not C.IsSecret(cnt) then return C.SafeNumber(cnt) or 0 end
+    elseif GetItemCount then
+        local ok, cnt = pcall(GetItemCount, itemID, false)
+        if ok and not C.IsSecret(cnt) then return C.SafeNumber(cnt) or 0 end
+    end
+    return 0
+end
+
+-- Secret-safe Purgeable Magic buff scanner on hostile target (with optional max duration filter)
+function C.HasPurgeableMagicBuff(unit, maxDurSec)
+    unit = unit or "target"
+    if not UnitExists or not UnitExists(unit) then return false, nil end
+    if UnitCanAttack and not UnitCanAttack("player", unit) then return false, nil end
+    if UnitIsDeadOrGhost and UnitIsDeadOrGhost(unit) then return false, nil end
+
+    if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
+        for i = 1, 40 do
+            local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, unit, i, "HELPFUL")
+            if not ok or not aura then break end
+            if not C.IsSecret(aura.dispelName) and aura.dispelName == "Magic" then
+                local dur = C.SafeNumber(aura.duration)
+                if (not maxDurSec) or maxDurSec <= 0 or (dur and dur > 0 and dur <= maxDurSec) then
+                    local icon = (not C.IsSecret(aura.icon)) and aura.icon or nil
+                    local name = C.SafeString(aura.name)
+                    return true, icon, name
+                end
+            end
+        end
+    end
+    return false, nil, nil
+end
+
+-- Returns true if the player's breath mirror timer is actively draining underwater
+function C.IsUnderwaterBreathing()
+    if not GetMirrorTimerInfo then return false, 0 end
+    for i = 1, 3 do
+        local ok, timer, val, maxVal = pcall(GetMirrorTimerInfo, i)
+        if ok and not C.IsSecret(timer) and timer == "BREATH" then
+            local v = C.SafeNumber(val) or 0
+            local m = C.SafeNumber(maxVal) or 1
+            return (v > 0 and m > 0), (v / 1000)
+        end
+    end
+    return false, 0
 end
 
 function C.PlayAlertSoundVolume(soundKitID, volumePct)

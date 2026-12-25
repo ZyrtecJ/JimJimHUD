@@ -160,12 +160,14 @@ local state = {
     sealStart = 0,
     sealDur = 30,
     sealEnd = 0,
+    sealInstanceID = nil,
     lowWarned = false,
     -- Unsealed Wrath Echo
     hasUWTalent = false,
     echoActive = false,
     echoSeal = nil,
     echoStacks = 0,
+    echoRawStacks = nil,
     echoEnd = 0,
     echoReadable = true,
     lastKnownBaseSpeed = 2.0,
@@ -412,12 +414,13 @@ end
 
 local function ReadCombatTrackedBuffs(now)
     local db = GetDB()
-    -- Unsealed Wrath live combat reader (NO GUESSING if not tracked!)
+    -- Unsealed Wrath live combat reader (exact cooldownID 200341 from PaladinSealHUD — NO GUESSING!)
     if IsUWActive() then
-        local info = CM:ReadTrackedBuff("Unsealed Wrath")
+        local info = CM:ReadTrackedBuff("Unsealed Wrath", 200341)
         if info.tracked then
             state.echoReadable = true
             state.echoActive = info.active
+            state.echoRawStacks = info.active and info.rawStacks or nil
             if info.active then
                 if info.stacks ~= nil then
                     state.echoStacks = math.min(3, info.stacks)
@@ -436,6 +439,7 @@ local function ReadCombatTrackedBuffs(now)
         else
             -- Never guess in combat!
             state.echoReadable = false
+            state.echoRawStacks = nil
         end
     end
 
@@ -721,6 +725,7 @@ function P:Init(anchor)
     ev:RegisterEvent("PLAYER_MOUNT_DISPLAY_CHANGED")
     ev:RegisterEvent("PLAYER_ALIVE")
     ev:RegisterEvent("PLAYER_UNGHOST")
+    -- Backport from PaladinSealHUD: correlate auraInstanceID in combat for instant Seal removal & native duration objects!
     ev:SetScript("OnEvent", function(_, event, arg1, arg2, arg3)
         if event == "UNIT_SPELLCAST_SUCCEEDED" and arg1 == "player" and arg3 then
             OnSpellSucceeded(arg3)
@@ -728,6 +733,34 @@ function P:Init(anchor)
             if not InCombatLockdown() then
                 ScanOutOfCombatBuffs()
                 P:UpdateReminders()
+            elseif type(arg2) == "table" and not C.IsSecret(arg2) then
+                local removed = arg2.removedAuraInstanceIDs
+                if state.sealInstanceID and type(removed) == "table" and not C.IsSecret(removed) then
+                    for _, rid in ipairs(removed) do
+                        if C.SafeNumber(rid) == state.sealInstanceID then
+                            state.sealInstanceID = nil
+                            state.activeSeal = nil
+                            state.sealEnd = 0
+                            break
+                        end
+                    end
+                end
+                local added = arg2.addedAuras
+                if type(added) == "table" and not C.IsSecret(added) then
+                    for _, a in ipairs(added) do
+                        if type(a) == "table" and not C.IsSecret(a) then
+                            local nm = C.SafeString(a.name)
+                            if nm and SEAL_BY_NAME[nm] then
+                                state.sealInstanceID = C.SafeNumber(a.auraInstanceID)
+                                state.activeSeal = nm
+                                if C_UnitAuras and C_UnitAuras.GetAuraDuration and state.sealInstanceID then
+                                    local okD, obj = pcall(C_UnitAuras.GetAuraDuration, "player", state.sealInstanceID)
+                                    if okD and obj then P.sealDurationObj = obj end
+                                end
+                            end
+                        end
+                    end
+                end
             end
             HUD:WakeUpdate()
         elseif event == "UPDATE_SHAPESHIFT_FORM" or event == "PLAYER_MOUNT_DISPLAY_CHANGED" or event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST" then
@@ -1042,7 +1075,7 @@ function P:OnUpdate(elapsed)
         local known = C.IsSpellKnownByName(sName)
         if known and known.icon then self.sealArc:SetIcon(known.icon) end
         self.sealArc:SetValue(pct)
-        self.sealArc:SetClock(state.sealStart, dur, nil)
+        self.sealArc:SetClock(state.sealStart, dur, P.sealDurationObj)
 
         local echoRem = (state.echoActive and state.echoEnd > now) and (state.echoEnd - now) or 0
         if db.numberShows == "ECHO" then
@@ -1086,7 +1119,12 @@ function P:OnUpdate(elapsed)
             local eName = state.echoSeal or sName
             local eDef = SEAL_BY_NAME[eName] or def
             self.echoFrame.icon:SetTexture(eDef.fallbackIcon)
-            self.echoFrame.numText:SetText(echoRem > 0 and tostring(math.ceil(echoRem)) or (state.prevUW and "13" or ""))
+            if state.echoRawStacks and C.IsSecret(state.echoRawStacks) then
+                -- Backport from PaladinSealHUD: mirror secret stack string directly without tonumber!
+                pcall(self.echoFrame.numText.SetText, self.echoFrame.numText, state.echoRawStacks)
+            else
+                self.echoFrame.numText:SetText(echoRem > 0 and tostring(math.ceil(echoRem)) or (state.prevUW and "13" or ""))
+            end
             self.echoFrame:Show()
         else
             self.echoFrame:Hide()

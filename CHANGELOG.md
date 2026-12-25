@@ -1,5 +1,24 @@
 # Changelog
 
+## v2.2.0 (2026-12-25)
+
+Completes **Shaman v2.0** (*ShamanForever* feature parity + keeping our Storm Sapphire Carved Totem Collar & Chain-Lightning Surges!) and **backports WoW Forever `16001` engine accuracy upgrades** from `PaladinSealHUD`, `ForeverWarriorHUD`, and `ShamanForever` across Core, Paladin, and Warrior!
+
+### Shaman v2.0 (`Classes\Shaman.lua`)
+- **Full Clickable Totem Bar, Totem Sets & Out-of-Range Warnings**: 4 element medallions (Fire, Earth, Water, Air) with keybinds, live durations, expiring pulse (`<10s`), right-click pickers, **red out-of-range mark** when outside buff totem range, utility button (*Call of the Elements / Ancestors / Spirits, Totemic Recall, Totemic Projection*), and **3 Saveable Totem Sets** (`/jjh set 1|2|3`).
+- **Windfury Weapon & Totem Proc Alerts (`/jjh wf test`)**: Exact WoW Forever proc IDs (`439431, 439440, 439441, 461636, 8233, 8236, 10484, 16361, 16363` Weapon; `8516, 10608, 10610` Totem) triggering floating **`Windfury!`** alerts, icons, sound, and crackling air-cyan Chain-Lightning bursts!
+- **Target Tracking (`Flame Shock` & `Purge`)**: Per-GUID **Flame Shock** timer with `UNIT_COMBAT` miss cancellation, expiring magenta highlight, & missing warning; **Purge** indicator that stays hidden until your target has a purgeable Magic buff (with max-duration filter) and glows gold!
+- **Shield Helper, Weapon Imbues & Maelstrom Weapon**: Charge bar + `idleWhen` opacity control for *Lightning / Water / Earth Shield*, **MH/OH Weapon Imbue** tracker (`OH!` dual-wield alert), and **5-stack Maelstrom Weapon** bar (`408505`) with gold count & lightning surge at 5!
+- **Shocks, Tremor Helper, Spec Abilities & Utility/Reagents**: *Earth / Flame / Frost Shock* CD + red out-of-range + blue OOM tint; **Tremor Totem** warning (`C_LossOfControl` fear/charm/sleep + watchlist + `/jjh tremor add`); **Reincarnation** (**Ankh `17030`** count warning), **Water Walking** (**Fish Oil `17058`**), **Water Breathing** (**Shiny Fish Scales `17057`** + **drowning alert**).
+- **Run Report Integration, 5 Dedicated Shaman Sidebar Tabs** (*Totem Bar & Sets, Shields/Imbue & MW, Target, Windfury & Tremor, Abilities & Utility*), **Racial Countdown**, and **kept Storm & Chain-Lightning Surge animations**.
+
+### WoW Forever `16001` Accuracy Backports
+- **Core `CooldownManager.lua`** *(from `PaladinSealHUD`)*: **Per-icon `SetAlpha(0)` hiding** (leaves unrelated tracked buffs visible!), exact **`cooldownID`** & `isActive` matching, and auto-opening Cooldown Manager directly on the **Buffs** tab (`SetDisplayMode("auras")`).
+- **Core `SwingTimer.lua`** *(from `ForeverWarriorHUD`)*: True Classic/Forever **40% Parry Haste** on `UNIT_COMBAT` `"PARRY"` (clamped to 20% remaining).
+- **Core `Compat.lua`**: Added **Shaman racials** (*Shatter Curse, Rapid Regeneration, Skysight, Walk on Air*), `GetItemCountByID`, `HasPurgeableMagicBuff` (with duration filter), and `IsUnderwaterBreathing`.
+- **Paladin v2.0** *(from `PaladinSealHUD`)*: Exact **`cooldownID = 200341`** for Unsealed Wrath, direct secret stack-string mirroring, and combat `auraInstanceID` correlation in `UNIT_AURA` for instant Seal removal & native `GetAuraDuration` clock binding!
+- **Warrior v2.0** *(from `ForeverWarriorHUD`)*: **`UNIT_COMBAT` debuff miss cancellation** (`DODGE/PARRY/MISS/RESIST/IMMUNE` within `0.35s` reverts false debuff timers!) and `OffhandHasWeapon()` fallback when off-hand item IDs are hidden in combat.
+
 ## v2.1.0 (2026-12-25)
 
 Adds two flagship shared Core systems (**Run Report** & **Tank-Spec-Only Tank Tools**), **dynamic capability-driven Settings**, **Profiles & Share Codes**, **arrow-key Edit Mode nudging**, **UI error spam suppression**, and a complete **Warrior v2.0 overhaul** (*Warcry 1.6.0* feature parity + keeping our Warcry Shout Shockwaves & High-Rage Crimson Simmer animations!).

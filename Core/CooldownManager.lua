@@ -8,6 +8,7 @@ local CM = HUD.CooldownManager
 
 CM.TRACKED_BUFF_CATEGORY = (Enum and Enum.CooldownViewerCategory and Enum.CooldownViewerCategory.TrackedBuff) or 2
 CM.hideDuplicates = true
+CM.hiddenChildren = {}
 CM.hooksInstalled = false
 CM.trackedCache = {}
 CM.cacheDirty = true
@@ -53,10 +54,15 @@ function CM:OpenCooldownManager()
     if cdm then
         if ShowUIPanel then
             local ok = pcall(ShowUIPanel, cdm)
-            if ok and cdm:IsShown() then return true end
+            if not (ok and cdm:IsShown()) then pcall(cdm.Show, cdm) end
+        else
+            pcall(cdm.Show, cdm)
         end
-        local ok2 = pcall(cdm.Show, cdm)
-        if ok2 then return true end
+        -- Backport from PaladinSealHUD: jump straight onto the Buffs tab ("auras")!
+        if cdm.SetDisplayMode then
+            pcall(cdm.SetDisplayMode, cdm, "auras")
+        end
+        return true
     end
     if Settings and Settings.OpenToCategory then
         pcall(Settings.OpenToCategory, "Cooldown Manager")
@@ -102,15 +108,24 @@ function CM:IsViewerVisibleInEditMode()
 end
 
 local function ApplyViewerAlpha()
-    local viewer = GetViewer()
-    if not viewer then return end
-    if CM:IsBlizzardEditOrCDMOpen() then
-        pcall(viewer.SetAlpha, viewer, 1.0)
-    elseif CM.hideDuplicates and HUD.activeModule and HUD.activeModule.isV2 then
-        -- CRITICAL: SetAlpha(0) hides duplicate icons visually while keeping Blizzard updates alive!
-        pcall(viewer.SetAlpha, viewer, 0.0)
-    else
-        pcall(viewer.SetAlpha, viewer, 1.0)
+    local editing = CM:IsBlizzardEditOrCDMOpen()
+    for child in pairs(CM.hiddenChildren) do
+        if child and child.SetAlpha then
+            if editing or not CM.hideDuplicates then
+                pcall(child.SetAlpha, child, 1.0)
+            else
+                -- Backport from PaladinSealHUD: hide ONLY matched icons (leaves other tracked buffs visible!)
+                pcall(child.SetAlpha, child, 0.0)
+            end
+        end
+    end
+end
+
+function CM:HideChildIcon(child)
+    if not child then return end
+    self.hiddenChildren[child] = true
+    if self.hideDuplicates and not self:IsBlizzardEditOrCDMOpen() then
+        pcall(child.SetAlpha, child, 0.0)
     end
 end
 
@@ -288,7 +303,8 @@ function CM:IsSpellTracked(spellNameOrID)
 end
 
 -- Live combat-safe read of a tracked buff from BuffIconCooldownViewer
-function CM:ReadTrackedBuff(spellNameOrID)
+-- Supports optional knownCooldownID (e.g. 200341 for Unsealed Wrath) + per-icon alpha hiding!
+function CM:ReadTrackedBuff(spellNameOrID, knownCooldownID)
     local result = {
         tracked = false,
         active = false,
@@ -299,7 +315,7 @@ function CM:ReadTrackedBuff(spellNameOrID)
         durationObj = nil,
         icon = nil,
     }
-    if not spellNameOrID then return result end
+    if not spellNameOrID and not knownCooldownID then return result end
     local viewer = GetViewer()
     if not viewer or not viewer.GetChildren then
         result.tracked = self:IsSpellTracked(spellNameOrID)
@@ -311,10 +327,17 @@ function CM:ReadTrackedBuff(spellNameOrID)
     local children = { viewer:GetChildren() }
 
     for _, child in ipairs(children) do
-        if ChildMatchesSpell(child, targetName, targetID) then
+        local idMatch = knownCooldownID and (C.SafeNumber(child.cooldownID) == knownCooldownID)
+        if idMatch or ChildMatchesSpell(child, targetName, targetID) then
             result.tracked = true
-            local shown = child.IsShown and child:IsShown()
-            result.active = (shown == true)
+            self:HideChildIcon(child)
+            -- Backport from PaladinSealHUD: prefer child.isActive when readable
+            local isAct = child.isActive
+            if isAct ~= nil and not C.IsSecret(isAct) then
+                result.active = (isAct == true)
+            else
+                result.active = (child.IsShown and child:IsShown() == true)
+            end
             if child.Icon and child.Icon.GetTexture then
                 local okT, tex = pcall(child.Icon.GetTexture, child.Icon)
                 if okT and not C.IsSecret(tex) then

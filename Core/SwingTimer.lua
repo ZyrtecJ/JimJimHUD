@@ -78,12 +78,27 @@ function ST:Init()
 
     self.frame = f
 
-    -- Event listener driven strictly by server-authoritative PLAYER_SWING
+    -- Event listener driven strictly by server-authoritative PLAYER_SWING + 40% parry haste
     local ev = CreateFrame("Frame")
     ev:RegisterEvent("PLAYER_SWING")
     ev:RegisterUnitEvent("UNIT_ATTACK_SPEED", "player")
+    pcall(ev.RegisterUnitEvent, ev, "UNIT_COMBAT", "player")
     ev:SetScript("OnEvent", function(_, event, arg1, arg2)
-        if event == "UNIT_ATTACK_SPEED" then
+        if event == "UNIT_COMBAT" then
+            -- Backport from ForeverWarriorHUD: Classic/Forever 40% parry haste (clamped to 20% remaining)
+            if arg1 == "player" and not C.IsSecret(arg2) and arg2 == "PARRY" then
+                local now = GetTime()
+                if ST.swingEnd > now and ST.swingDur > 0.25 then
+                    local rem = ST.swingEnd - now
+                    local floorRem = ST.swingDur * 0.20
+                    if rem > floorRem then
+                        local newRem = math.max(floorRem, rem - ST.swingDur * 0.40)
+                        ST.swingEnd = now + newRem
+                        ST.swingStart = ST.swingEnd - ST.swingDur
+                    end
+                end
+            end
+        elseif event == "UNIT_ATTACK_SPEED" then
             if UnitAttackSpeed then
                 local ok, spd = pcall(UnitAttackSpeed, "player")
                 spd = ok and C.SafeNumber(spd) or nil

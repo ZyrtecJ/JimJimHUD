@@ -55,6 +55,13 @@ local function NewMetrics()
         howUsed = 0,
         vigilProcs = 0,
         infusionProcs = 0,
+        wfProcs = 0,
+        purgeUsed = 0,
+        flameShockUp = 0,
+        maelstrom5 = 0,
+        shocksUsed = 0,
+        totemsDropped = 0,
+        riptideUsed = 0,
     }
 end
 
