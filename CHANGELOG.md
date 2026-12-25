@@ -1,5 +1,17 @@
 # Changelog
 
+## v2.5.0 (2026-12-25)
+
+Adds **Class #6: Priest v2.0** (*PriestHUD* parity + bespoke **Celestial Cathedral Filigree & Seraphic Halo** living artwork that dynamically shifts between **Holy Gold**, **Discipline Pearl-Blue**, and **Shadowform Void-Amethyst**!).
+
+### Priest v2.0 (`Classes\Priest.lua` + `Media\Priest\`)
+- **Dynamic Light / Shadowform Cathedral Artwork (`Media\Priest\`)**: Edge-aligned gothic cathedral tracery & radiant halo sunbeams (`PriestLightLeft.tga` / `PriestLightRight.tga`), tintable additive **Halo Radiance / Void Eclipse Surge** layers (`PriestSurgeLeft.tga` / `PriestSurgeRight.tga`), and trefoil halo ring bezel (`PriestRingFrame.tga`). Smoothly shifts from Holy Gold / Disc Pearl-Blue into Abyssal Shadowform Violet! Zero interior bleed, zero top crest.
+- **Spec-Adaptive Primary Row (`Discipline / Holy / Shadow`)**: *Power Word: Shield* leads every spec! Tracks exact WoW Forever spells (*Holy Fire, Penance, Prayer of Mending, Mind Blast, Shadow Word: Pain, Devouring Plague, Vampiric Embrace, Shadow Weaving x5*) with **blue tint when OOM**, **red tint when out of target range**, and live action-bar/macro keybinds.
+- **Talent Procs & Power Infusion Ally Timer (`/jjh pi test`)**: Tracks *Focused Casting (Martyrdom), Holy Purpose (Searing Light), Blessed Recovery, Spirit Tap, Inner Focus,* and *Power Infusion* (shows ally recipient name above the icon when cast on a teammate!). Direct aura + Cooldown Manager fallback.
+- **Buffs, Inner Fire Charges, Utility & Mana Potions**: Tracks *Power Word: Fortitude, Inner Fire (live charge count!), Divine Spirit, Shadow Protection, Shadowform (Shadow),* and best **Mana Potion** carried (`Major` down to `Minor`), plus toggleable **Utility Row** (`/jjh util`: *Psychic Scream, Fade, Fear Ward*, Shadow's *Shadow Word: Death* execute glow & *Silence*, Undead *Touch of Weakness* & Forever *Dark Sacrifice*, and standard racials).
+- **Cross-Spec "Add Other Specs"**, **Missing Buff Reminder Strip**, **Ready Check Essentials**, **Run Report**, and **5 Dynamic Priest Sidebar Tabs** (*Priest HUD, Spec & Procs, Buffs & Utility, Add Other Specs, Potions & Racials*).
+- Zero `:SetAttribute`, zero CLEU, secret-safe Mana Arc & Cast/Channel Arc.
+
 ## v2.4.0 (2026-12-25)
 
 Adds a universal **Core Ready Check Companion** (for ALL classes!) and **Class #5: Warlock v2.0** (*Warlock_Hud* parity + bespoke **Obsidian Demonic Horns & Fel Soulfire** edge-aligned living artwork + additive Void/Fel surges!).

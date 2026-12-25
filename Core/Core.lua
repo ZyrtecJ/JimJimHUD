@@ -3,7 +3,7 @@ local ADDON_NAME, HUD = ...
 local C = HUD.Compat
 local SD = HUD.SpecDetector
 
-HUD.version = "2.4.0"
+HUD.version = "2.5.0"
 HUD.classModules = {}
 HUD.activeModule = nil
 HUD.testMode = false
@@ -74,6 +74,9 @@ local DEFAULT_CHAR_DB = {
         assignCurse = "NONE",
         assignCC = "NONE",
         assignSS = "",
+    },
+    priest = {
+        extraSpells = {},
     },
 }
 
@@ -621,7 +624,7 @@ local function RegisterSlashCommands()
                 HUD:Print("Usage: /jjh profile <save|load|list> [name]")
             end
         elseif cmd == "new" then
-            HUD:Print("v2.4.0: Universal Ready Check Companion (/jjh rc) + Warlock v2.0 (Multi-Target DoTs, Summon Queue, Raid Assignments, Soul Shards, Channel Ticks, Forever procs, Demonic Horns & Fel Soulfire living art, Run Report)!")
+            HUD:Print("v2.5.0: Priest v2.0 (Discipline/Holy/Shadow spec-adaptive HUD, Penance/PoM/SW:D/Shadow Weaving/Inner Fire charges/Power Infusion ally timer, blue OOM & red range tints, Utility/Buffs/Potions rows, cross-spec additions, dynamic Light/Shadowform cathedral artwork, Ready Check & Run Report)!")
         elseif cmd == "bars" or cmd == "hp" then
             JimJimHUDDB.showResourceArcs = not JimJimHUDDB.showResourceArcs
             HUD:ApplyLayout()

@@ -87,6 +87,21 @@ local function NewMetrics()
         corruptionUp = 0,
         immolateUp = 0,
         baneUp = 0,
+        pwsCast = 0,
+        penanceCast = 0,
+        pomCast = 0,
+        holyFireUp = 0,
+        swpUp = 0,
+        dpCast = 0,
+        veUp = 0,
+        swdCast = 0,
+        piCast = 0,
+        innerFocusCast = 0,
+        spiritTapProcs = 0,
+        holyPurposeProcs = 0,
+        focusedCastingProcs = 0,
+        blessedRecProcs = 0,
+        shadowWeaving5 = 0,
     }
 end
 
@@ -279,6 +294,11 @@ function RR:ShowDemoReport()
             dotsCast = 64, nightfallProcs = 14, decimationProcs = 9, soulHarvestProcs = 11, shadowAndFlameProcs = 13,
             petHealthWarns = 1, summonsDone = 4, stonesCreated = 6, fearBanishCast = 7,
             corruptionUp = 15 * 60, immolateUp = 12 * 60 + 20, baneUp = 14 * 60 + 30,
+            pwsCast = 48, penanceCast = 26, pomCast = 31,
+            holyFireUp = 11 * 60 + 20, swpUp = 14 * 60 + 40, dpCast = 19,
+            veUp = 15 * 60, swdCast = 17, piCast = 5, innerFocusCast = 6,
+            spiritTapProcs = 14, holyPurposeProcs = 11, focusedCastingProcs = 8, blessedRecProcs = 9,
+            shadowWeaving5 = 12,
         },
     }
     self:ShowReport(demo)

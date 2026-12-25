@@ -31,3 +31,4 @@ Classes\Warrior.lua
 Classes\Shaman.lua
 Classes\Mage.lua
 Classes\Warlock.lua
+Classes\Priest.lua
