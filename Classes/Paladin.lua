@@ -72,6 +72,7 @@ local DEFAULT_CLASS_DB = {
     showPips = true,
     showCooldownRow = true,
     showButtons = true,
+    showCastBar = true,
     showHolyFSR = false,
     estimateEchoes = true,
     alertMissingAura = true,
@@ -134,6 +135,13 @@ local state = {
     oathTarget = nil,
     divineFavorActive = false,
     lastManaCast = 0,
+    -- Spell cast / channel bar (doubles on right curved arc)
+    castActive = false,
+    castIsChannel = false,
+    castName = nil,
+    castIcon = nil,
+    castStart = 0,
+    castEnd = 0,
     -- Alert debounce
     lastAlertKey = nil,
     lastSoundTime = 0,
@@ -483,6 +491,66 @@ local function RefreshWeaponSpeed()
     end
 end
 
+-- Secret-value safe player cast/channel bar sync
+local function SyncPlayerCast(isChannel)
+    local name, texture, startMS, endMS
+    local channelFlag = false
+
+    local function TryRead(fn, flag)
+        if not fn then return false end
+        local ok, n, _, tex, sMS, eMS = pcall(fn, "player")
+        if not ok or n == nil or C.IsSecret(n) or C.IsSecret(sMS) or C.IsSecret(eMS) then
+            return false
+        end
+        local s = C.SafeNumber(sMS)
+        local e = C.SafeNumber(eMS)
+        if s and e and e > s then
+            name = C.SafeString(n)
+            texture = (not C.IsSecret(tex)) and tex or nil
+            startMS = s
+            endMS = e
+            channelFlag = flag
+            return true
+        end
+        return false
+    end
+
+    local found = false
+    if isChannel == true then
+        found = TryRead(UnitChannelInfo, true)
+    elseif isChannel == false then
+        found = TryRead(UnitCastingInfo, false)
+    else
+        found = TryRead(UnitCastingInfo, false) or TryRead(UnitChannelInfo, true)
+    end
+
+    if found then
+        state.castActive = true
+        state.castIsChannel = channelFlag
+        state.castName = name
+        state.castIcon = texture
+        state.castStart = startMS / 1000
+        state.castEnd = endMS / 1000
+        HUD:SetCasting(true)
+    else
+        local wasActive = state.castActive
+        state.castActive = false
+        state.castIsChannel = false
+        state.castName = nil
+        state.castIcon = nil
+        state.castStart = 0
+        state.castEnd = 0
+        HUD:SetCasting(false)
+        -- In Classic/Forever finishing or stopping a cast resets melee swing cadence
+        if wasActive and state.inMeleeSwing then
+            local now = GetTime()
+            RefreshWeaponSpeed()
+            state.swingStart = now
+            state.swingLastEnd = now + state.swingDuration
+        end
+    end
+end
+
 local function OnPlayerSpellSucceeded(spellID)
     local name = C.GetSpellName(spellID) or C.knownByID[spellID]
     if not name then return end
@@ -642,31 +710,10 @@ function P:Init(anchor)
     -- Up to 4 inner gem sockets (shows 3 for Ret Unsealed Wrath Echoes, 4 for Prot Holy Shield Charges!)
     self.rightArc:CreatePipArc(4, 29, 20)
 
-    -- 3. Top-Center Spec Pill (clickable to open Spec & Bars tab)
-    local specPill = CreateFrame("Button", "JJHPallySpecPill", self.root, C.BACKDROP_TEMPLATE)
-    specPill:SetSize(124, 22)
-    specPill:SetPoint("TOP", self.root, "TOP", 0, -14)
-    C.ApplyBlizzardBackdrop(specPill, 0.86, THEME.trimGold, false)
-    local specFS = specPill:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    specFS:SetPoint("CENTER")
-    specFS:SetTextColor(1.0, 0.90, 0.56)
-    specPill.text = specFS
-    specPill:SetScript("OnClick", function()
-        if HUD.Options then HUD.Options:Open(2) end
-    end)
-    specPill:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText("Paladin Specialization", 1.0, 0.84, 0.34)
-        GameTooltip:AddLine("Click to change auto-detection or override spec.", 0.85, 0.85, 0.85, true)
-        GameTooltip:Show()
-    end)
-    specPill:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    self.specPill = specPill
-
-    -- 4. Actionable Alert Banner (below the Buff & Aura Dock so nothing overlaps!)
+    -- 3. Actionable Alert Banner (below the Buff & Aura Dock; top spec pill removed)
     local alert = CreateFrame("Frame", "JJHPallyAlertBanner", self.root, C.BACKDROP_TEMPLATE)
     alert:SetSize(250, 26)
-    alert:SetPoint("TOP", self.root, "TOP", 0, -90)
+    alert:SetPoint("TOP", self.root, "TOP", 0, -66)
     C.ApplyBlizzardBackdrop(alert, 0.92, THEME.crimson, false)
     local alertFS = alert:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     alertFS:SetPoint("CENTER")
@@ -675,7 +722,7 @@ function P:Init(anchor)
     alert:Hide()
     self.alertBanner = alert
 
-    -- 5. Clickable Interactive Medallions
+    -- 4. Clickable Interactive Medallions
     -- Arc Caps: Seal (+ Ret Twist Seal) on left, Spec Mechanic (Swing/Holy Shield/Vigil) on right
     -- Top-Center Buff & Aura Dock: static status/toggle buttons (Aura, Blessing, Spec Utility)
     self.flyout = SB:CreatePickerFlyout("JJHPallyFlyout")
@@ -698,6 +745,14 @@ function P:Init(anchor)
     -- 7. Event Frame
     local ev = CreateFrame("Frame")
     ev:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
+    ev:RegisterUnitEvent("UNIT_SPELLCAST_START", "player")
+    ev:RegisterUnitEvent("UNIT_SPELLCAST_STOP", "player")
+    ev:RegisterUnitEvent("UNIT_SPELLCAST_FAILED", "player")
+    ev:RegisterUnitEvent("UNIT_SPELLCAST_INTERRUPTED", "player")
+    ev:RegisterUnitEvent("UNIT_SPELLCAST_DELAYED", "player")
+    ev:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_START", "player")
+    ev:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_STOP", "player")
+    ev:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_UPDATE", "player")
     ev:RegisterUnitEvent("UNIT_ATTACK_SPEED", "player")
     ev:RegisterUnitEvent("UNIT_AURA", "player")
     ev:RegisterEvent("UPDATE_SHAPESHIFT_FORM")
@@ -711,6 +766,12 @@ function P:Init(anchor)
             if unit == "player" and spellID then
                 OnPlayerSpellSucceeded(spellID)
             end
+        elseif event == "UNIT_SPELLCAST_START" or event == "UNIT_SPELLCAST_DELAYED" then
+            if unit == "player" then SyncPlayerCast(false) end
+        elseif event == "UNIT_SPELLCAST_CHANNEL_START" or event == "UNIT_SPELLCAST_CHANNEL_UPDATE" then
+            if unit == "player" then SyncPlayerCast(true) end
+        elseif event == "UNIT_SPELLCAST_STOP" or event == "UNIT_SPELLCAST_FAILED" or event == "UNIT_SPELLCAST_INTERRUPTED" or event == "UNIT_SPELLCAST_CHANNEL_STOP" then
+            if unit == "player" then SyncPlayerCast(nil) end
         elseif event == "UNIT_AURA" then
             if unit == "player" and not InCombatLockdown() then
                 SyncBuffsOutOfCombat()
@@ -773,7 +834,6 @@ function P:ApplyLayout()
     -- Guard secure button show/hide/reposition during combat lockdown
     if InCombatLockdown() then
         self.pendingLayout = true
-        self:UpdateSpecPill()
         return
     end
     self.pendingLayout = false
@@ -809,7 +869,7 @@ function P:ApplyLayout()
         local startX = -((#dockItems - 1) * spacing) * 0.5
         for idx, b in ipairs(dockItems) do
             b:ClearAllPoints()
-            b:SetPoint("TOP", self.root, "TOP", startX + (idx - 1) * spacing, -48)
+            b:SetPoint("TOP", self.root, "TOP", startX + (idx - 1) * spacing, -24)
             b:Show()
         end
     else
@@ -856,22 +916,6 @@ function P:ApplyLayout()
             btn:Hide()
         end
     end
-
-    self:UpdateSpecPill()
-end
-
-function P:UpdateSpecPill()
-    if not self.specPill then return end
-    local eff, isOvr = SD.GetEffectiveSpec()
-    local label = eff
-    if eff == "Protection" then
-        label = "|cff38bdf8Protection|r"
-    elseif eff == "Holy" then
-        label = "|cffffe57fHoly|r"
-    else
-        label = "|cffff8a4cRetribution|r"
-    end
-    self.specPill.text:SetText(label .. (isOvr and " *" or ""))
 end
 
 -- Configure secure clickable actions & right-click picker flyouts
@@ -981,6 +1025,7 @@ function P:BindInteractiveButtons()
         if state.spec == "Protection" then
             local hsSpell = state.rightCapSpellName and C.IsSpellKnownByName(state.rightCapSpellName) or nil
             if hsSpell then
+                self.rightCapDefaultIcon = hsSpell.icon
                 self.rightCapBtn:SetIcon(hsSpell.icon)
                 self.rightCapBtn:SetSpellAction(hsSpell.name, hsSpell.spellID, nil)
                 self.rightCapBtn.tooltipTitle = hsSpell.name
@@ -988,31 +1033,37 @@ function P:BindInteractiveButtons()
                 self.rightCapBtn:SetRingColor(THEME.guardian[1], THEME.guardian[2], THEME.guardian[3], 1.0)
             else
                 local shieldTex = GetInventoryItemTexture and GetInventoryItemTexture("player", 17)
-                self.rightCapBtn:SetIcon((shieldTex and not C.IsSecret(shieldTex)) and shieldTex or "Interface\\Icons\\INV_Shield_06")
+                local icon = (shieldTex and not C.IsSecret(shieldTex)) and shieldTex or "Interface\\Icons\\INV_Shield_06"
+                self.rightCapDefaultIcon = icon
+                self.rightCapBtn:SetIcon(icon)
                 self.rightCapBtn:SetSpellAction(nil, nil, nil)
                 self.rightCapBtn.tooltipTitle = "Protection Shield Arc"
-                self.rightCapBtn.tooltipHint = "Tracks Holy Shield duration & block charges."
+                self.rightCapBtn.tooltipHint = "Tracks Holy Shield duration, block charges & spell casts."
             end
         elseif state.spec == "Holy" then
             local holySpell = state.rightCapSpellName and C.IsSpellKnownByName(state.rightCapSpellName) or nil
             if holySpell then
+                self.rightCapDefaultIcon = holySpell.icon
                 self.rightCapBtn:SetIcon(holySpell.icon)
                 self.rightCapBtn:SetSpellAction(holySpell.name, holySpell.spellID, nil)
                 self.rightCapBtn.tooltipTitle = holySpell.name
                 self.rightCapBtn.tooltipHint = "Left-click: Cast " .. holySpell.name
                 self.rightCapBtn:SetRingColor(THEME.holy[1], THEME.holy[2], THEME.holy[3], 1.0)
             else
-                self.rightCapBtn:SetIcon("Interface\\Icons\\Spell_Holy_HolyBolt")
+                self.rightCapDefaultIcon = "Interface\\Icons\\Spell_Holy_HolyBolt"
+                self.rightCapBtn:SetIcon(self.rightCapDefaultIcon)
                 self.rightCapBtn:SetSpellAction(nil, nil, nil)
                 self.rightCapBtn.tooltipTitle = "Holy Proc Arc"
-                self.rightCapBtn.tooltipHint = "Tracks Light's Vigil & Infusion of Light."
+                self.rightCapBtn.tooltipHint = "Tracks Light's Vigil, Infusion of Light & spell casts."
             end
         else -- Retribution: Equipped main-hand weapon swing indicator + Vengeance stacks
             local mhTex = GetInventoryItemTexture and GetInventoryItemTexture("player", 16)
-            self.rightCapBtn:SetIcon((mhTex and not C.IsSecret(mhTex)) and mhTex or "Interface\\Icons\\INV_Sword_04")
+            local icon = (mhTex and not C.IsSecret(mhTex)) and mhTex or "Interface\\Icons\\INV_Sword_04"
+            self.rightCapDefaultIcon = icon
+            self.rightCapBtn:SetIcon(icon)
             self.rightCapBtn:SetSpellAction(nil, nil, nil)
-            self.rightCapBtn.tooltipTitle = "Swing Timer & Unsealed Wrath"
-            self.rightCapBtn.tooltipHint = "Tracks main-hand swing cadence, Echo stacks & Vengeance."
+            self.rightCapBtn.tooltipTitle = "Swing Timer & Cast Bar"
+            self.rightCapBtn.tooltipHint = "Tracks main-hand swing cadence, Echo stacks, Vengeance & spell casts."
         end
     end
 end
@@ -1117,6 +1168,13 @@ function P:OnUpdate(elapsed)
     if state.infusionActive and state.infusionExpires > 0 and now >= state.infusionExpires then
         state.infusionActive = false
     end
+    if state.castActive and state.castEnd > 0 and now >= state.castEnd then
+        state.castActive = false
+        state.castIsChannel = false
+        state.castName = nil
+        state.castIcon = nil
+        HUD:SetCasting(false)
+    end
 
     local alertKey, alertText, ar, ag, ab, alertSound
 
@@ -1165,9 +1223,38 @@ function P:OnUpdate(elapsed)
         self.sealArc:UpdateAnimation(elapsed)
     end
 
-    -- 2. Right Arc: Spec-Adaptive
+    -- 2. Right Arc: Cast/Channel Bar (takes priority while casting) OR Spec-Adaptive
     if db.showRightArc then
-        if state.spec == "Retribution" then
+        if db.showCastBar ~= false and state.castActive and state.castEnd > state.castStart then
+            local dur = state.castEnd - state.castStart
+            local rem = math.max(0, state.castEnd - now)
+            local pct = state.castIsChannel and (rem / dur) or math.min(1, (now - state.castStart) / dur)
+            if state.castIsChannel then
+                self.rightArc:SetColor(0.48, 0.84, 1.00, 0.82, 0.94, 1.00)
+            else
+                self.rightArc:SetColor(1.00, 0.88, 0.36, 1.00, 0.98, 0.82)
+            end
+            self.rightArc:SetValue(pct)
+            self.rightArc:SetPulse(false)
+            self.rightArc.valueText:SetText(string.format("%.1fs", rem))
+            self.rightArc.labelText:SetText(state.castName and state.castName:sub(1, 10) or "CAST")
+            if self.rightCapBtn then
+                if state.castIcon then
+                    self.rightCapBtn:SetIcon(state.castIcon)
+                end
+                self.rightCapBtn:SetDesaturated(false, 1.0)
+                if state.castIsChannel then
+                    self.rightCapBtn:SetPulse(true, 0.48, 0.84, 1.00)
+                else
+                    self.rightCapBtn:SetPulse(true, 1.00, 0.90, 0.45)
+                end
+                self.rightCapBtn.badgeText:SetText("")
+                self.rightCapBtn.labelText:SetText("")
+            end
+        elseif state.spec == "Retribution" then
+            if self.rightCapBtn and self.rightCapDefaultIcon then
+                self.rightCapBtn:SetIcon(self.rightCapDefaultIcon)
+            end
             -- Melee swing timer arc (weapon attack-speed cadence)
             if state.inMeleeSwing then
                 if now >= state.swingLastEnd then
@@ -1229,6 +1316,9 @@ function P:OnUpdate(elapsed)
             end
 
         elseif state.spec == "Protection" then
+            if self.rightCapBtn and self.rightCapDefaultIcon then
+                self.rightCapBtn:SetIcon(self.rightCapDefaultIcon)
+            end
             -- Holy Shield Duration Arc + 4 Charge Gems
             self.rightArc:SetPipCount(db.showPips ~= false and 4 or 0)
             if state.hsActive and state.hsDuration > 0 then
@@ -1277,6 +1367,9 @@ function P:OnUpdate(elapsed)
             end
 
         else -- Holy
+            if self.rightCapBtn and self.rightCapDefaultIcon then
+                self.rightCapBtn:SetIcon(self.rightCapDefaultIcon)
+            end
             self.rightArc:SetPipCount(0)
             if state.vigilActive then
                 local vRem = math.max(0, state.vigilExpires - now)
@@ -1567,6 +1660,10 @@ function P:BuildOptionsPanel(panel, O)
     optWidgets.showHolyFSR = O.CreateCheck(panel, "5-Second Mana Rule Ticker (Holy)", 0, -80,
         function() return db.showHolyFSR == true end,
         function(v) db.showHolyFSR = v end)
+
+    optWidgets.showCastBar = O.CreateCheck(panel, "Right Arc Cast / Channel Bar", 220, -80,
+        function() return db.showCastBar ~= false end,
+        function(v) db.showCastBar = v end)
 
     O.CreateSectionHeader(panel, "Buff & Aura Dock / Cooldown Crescent", 0, -112, 500)
 

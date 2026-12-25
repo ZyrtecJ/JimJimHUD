@@ -3,12 +3,13 @@ local ADDON_NAME, HUD = ...
 local C = HUD.Compat
 local SD = HUD.SpecDetector
 
-HUD.version = "1.0.2"
+HUD.version = "1.0.3"
 HUD.classModules = {}
 HUD.activeModule = nil
 HUD.testMode = false
 HUD.testTime = 0
 HUD.inCombat = false
+HUD.isCasting = false
 
 local DEFAULT_DB = {
     enabled = true,
@@ -192,6 +193,13 @@ function HUD:ApplyLayout()
     self:UpdateVisibilityAndAlpha()
 end
 
+function HUD:SetCasting(active)
+    active = active and true or false
+    if self.isCasting == active then return end
+    self.isCasting = active
+    self:UpdateVisibilityAndAlpha()
+end
+
 function HUD:UpdateVisibilityAndAlpha()
     if not self.anchor then return end
     if not JimJimHUDDB.enabled then
@@ -202,14 +210,14 @@ function HUD:UpdateVisibilityAndAlpha()
         self.anchor:Hide()
         return
     end
-    if JimJimHUDDB.hideOOC and (not self.inCombat) and (not self.testMode) and JimJimHUDDB.locked then
+    if JimJimHUDDB.hideOOC and (not self.inCombat) and (not self.isCasting) and (not self.testMode) and JimJimHUDDB.locked then
         self.anchor:Hide()
         return
     end
     self.anchor:Show()
-    local targetAlpha = (self.inCombat or self.testMode or not JimJimHUDDB.locked)
+    local targetAlpha = (self.inCombat or self.isCasting or self.testMode or not JimJimHUDDB.locked)
         and (JimJimHUDDB.alphaCombat or 1.0)
-        or (JimJimHUDDB.alphaOOC or 0.72)
+        or (JimJimHUDDB.alphaOOC or 0.25)
     self.anchor:SetAlpha(targetAlpha)
 end
 

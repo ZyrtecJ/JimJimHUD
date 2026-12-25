@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.0.3 (2026-12-24)
+
+- **Right Arc Doubles as a Spell Cast / Channel Bar**: Across all Paladin specs, casting or channeling any spell smoothly takes over the right curved arc (warm gold-to-white fill for casts, sky-blue drain for channels) with spell name, remaining time, and live cast icon in the top-right medallion. Out-of-combat casts automatically pop HUD opacity up to combat level while casting, then fade back to `0.25`. Toggleable via **Right Arc Cast / Channel Bar** in `/jjh` → **Paladin**.
+- **Removed Top Specialization Pill**: Dropped the redundant top-center spec badge from the HUD and moved the Buff & Aura Dock and Alert Banner up for a tighter, cleaner profile.
+
 ## v1.0.2 (2026-12-24)
 
 - **Separated Persistent Buffs & Auras from Timed Combat Arcs** *(modeled after PaladinSealHUD, Lightbringer & Pally HUD)*:
