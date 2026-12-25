@@ -13,6 +13,7 @@ HUD:RegisterClassModule("PALADIN", P)
 P.classToken = "PALADIN"
 P.icon = "Interface\\Icons\\Spell_Holy_AuraOfLight"
 P.isV2 = true
+P.capabilities = { tankCapable = true, hasRunReport = true, usesSwingTimer = true, usesCooldownManager = true }
 
 -- =========================================================================
 -- 8 WoW Forever Seals (matched dynamically by localized client spell name!)
@@ -510,6 +511,7 @@ local function OnSpellSucceeded(spellID)
         state.hsDur = dur
         state.hsEnd = now + dur
         state.hsCharges = 4
+        if HUD.RunReport then HUD.RunReport:RecordMetric("holyShieldCasts", 1) end
         TriggerWingFlare(0.46, 0.84, 1.0, 0.85)
         HUD:WakeUpdate()
     elseif name == "Light's Vigil" then
@@ -517,6 +519,7 @@ local function OnSpellSucceeded(spellID)
         state.vigilActive = true
         state.vigilStart = now
         state.vigilEnd = now + dur
+        if HUD.RunReport then HUD.RunReport:RecordMetric("vigilProcs", 1) end
         TriggerWingFlare(0.56, 0.88, 1.0, 0.90)
         HUD:WakeUpdate()
     elseif name == "Holy Shock" and state.vigilActive then
@@ -528,6 +531,7 @@ local function OnSpellSucceeded(spellID)
         TriggerWingFlare(1.00, 0.96, 0.65, 1.0)
         HUD:WakeUpdate()
     elseif name == "Hammer of Wrath" then
+        if HUD.RunReport then HUD.RunReport:RecordMetric("howUsed", 1) end
         TriggerWingFlare(1.00, 0.84, 0.24, 0.85)
     elseif name == "Righteous Fury" then
         state.hasRF = true
@@ -1014,6 +1018,12 @@ function P:OnUpdate(elapsed)
         end
     end
 
+    -- Track Paladin uptimes in Run Report during combat
+    if HUD.inCombat and HUD.RunReport and HUD.RunReport.inRun then
+        if state.activeSeal and state.sealEnd > now then HUD.RunReport:AddUptime("sealUp", elapsed) end
+        if state.hsActive and state.hsEnd > now then HUD.RunReport:AddUptime("holyShieldUp", elapsed) end
+    end
+
     local anyVisual = false
 
     -- 1. Seal Timer Arc (+ Mirror + Echo Icon + Switch Call)
@@ -1291,6 +1301,29 @@ function P:HandleSlashCommand(cmd, arg)
         return true
     end
     return false
+end
+
+function P:BuildRunReportRows(summary, role)
+    local m = summary.metrics
+    local ct = math.max(1, m.combatTime or 1)
+    local sealPct = math.min(100, math.floor((m.sealUp or 0) / ct * 100 + 0.5))
+    local rows = {
+        { label = "Seal uptime", pct = sealPct, valueText = sealPct .. "%", note = sealPct >= 90 and "clean Seal uptime" or "refresh Seals sooner" },
+    }
+    if role == "TANK" then
+        local aggPct = (m.aggroTotal > 0) and math.floor(m.aggroHeld / m.aggroTotal * 100 + 0.5) or 100
+        local hsPct = math.min(100, math.floor((m.holyShieldUp or 0) / ct * 100 + 0.5))
+        table.insert(rows, 1, { label = "Holding aggro", pct = aggPct, valueText = aggPct .. "%", note = string.format("%d times a mob got loose", m.aggroLost or 0) })
+        table.insert(rows, { label = "Holy Shield", pct = hsPct, valueText = string.format("%d casts, %d%%", m.holyShieldCasts or 0, hsPct), note = "keep up on cooldown" })
+        table.insert(rows, { label = "Taunts", pct = (m.tauntsFailed or 0) == 0 and 100 or 65, valueText = string.format("%d used, %d failed", m.tauntsUsed or 0, m.tauntsFailed or 0), note = "" })
+        table.insert(rows, { label = "Interrupts", pct = (m.interrupts or 0) > 0 and 90 or 60, valueText = tostring(m.interrupts or 0), note = "Hammer of Justice stops" })
+    else
+        table.insert(rows, { label = "Hammer of Wrath", pct = (m.howUsed or 0) > 0 and 88 or 60, valueText = (m.howUsed or 0) .. " used", note = "execute finishes" })
+        if state.holyKnown then
+            table.insert(rows, { label = "Light's Vigil", pct = math.min(100, (m.vigilProcs or 0) * 10), valueText = (m.vigilProcs or 0) .. " casts", note = "AoE Holy Shock setup" })
+        end
+    end
+    return rows
 end
 
 function P:PrintDebug()

@@ -3,7 +3,7 @@ local ADDON_NAME, HUD = ...
 local C = HUD.Compat
 local SD = HUD.SpecDetector
 
-HUD.version = "2.0.0"
+HUD.version = "2.1.0"
 HUD.classModules = {}
 HUD.activeModule = nil
 HUD.testMode = false
@@ -32,6 +32,10 @@ local DEFAULT_DB = {
     optSize = { 680, 520 },
     editModeSnap = true,
     editModeGroup = true,
+    suppressErrorSpam = true,
+    profiles = {},
+    tankTools = {},
+    runReport = {},
     positions = {},
     swingTimer = {
         enabled = true,
@@ -265,6 +269,12 @@ local function MasterOnUpdate(_, elapsed)
     if HUD.SwingTimer then
         HUD.SwingTimer:Update(now)
     end
+    if HUD.TankTools then
+        HUD.TankTools:ScanAggro(elapsed)
+    end
+    if HUD.RunReport then
+        HUD.RunReport:Tick(elapsed)
+    end
     if HUD.testMode then
         HUD.testTime = HUD.testTime + elapsed
         if HUD.ResourceArcs then HUD.ResourceArcs:UpdateTestMode(HUD.testTime) end
@@ -300,6 +310,7 @@ function HUD:CheckIdleState()
     if self.testMode or self.inCombat or self.isCasting then return end
     if self.EditMode and self.EditMode:IsActive() then return end
     if self.SwingTimer and self.SwingTimer:IsActive() then return end
+    if self.TankTools and self.TankTools.preview then return end
     if self.ResourceArcs and self.ResourceArcs.container and self.ResourceArcs.container:IsShown() then return end
     if self.activeModule and self.activeModule.IsIdle then
         if self.activeModule:IsIdle() then
@@ -307,6 +318,120 @@ function HUD:CheckIdleState()
             self.anchor:SetScript("OnUpdate", nil)
         end
     end
+end
+
+-- =========================================================================
+-- Profiles & Share Codes (compact printable JJH1: serialization!)
+-- =========================================================================
+local function DeepCopy(orig)
+    if type(orig) ~= "table" then return orig end
+    local copy = {}
+    for k, v in pairs(orig) do
+        copy[DeepCopy(k)] = DeepCopy(v)
+    end
+    return copy
+end
+
+local function SerializeLua(val)
+    local t = type(val)
+    if t == "number" or t == "boolean" then return tostring(val)
+    elseif t == "string" then return string.format("%q", val)
+    elseif t == "table" then
+        local out = { "{" }
+        for k, v in pairs(val) do
+            local ks = (type(k) == "string") and ("[" .. string.format("%q", k) .. "]") or ("[" .. tostring(k) .. "]")
+            table.insert(out, ks .. "=" .. SerializeLua(v) .. ",")
+        end
+        table.insert(out, "}")
+        return table.concat(out)
+    end
+    return "nil"
+end
+
+function HUD:SaveProfile(name)
+    name = (name or ""):match("^%s*(.-)%s*$")
+    if name == "" then HUD:Print("Provide a profile name."); return end
+    if not JimJimHUDDB.profiles then JimJimHUDDB.profiles = {} end
+    JimJimHUDDB.profiles[name] = {
+        scale = JimJimHUDDB.scale,
+        optTheme = JimJimHUDDB.optTheme,
+        showClassDesign = JimJimHUDDB.showClassDesign,
+        designAlpha = JimJimHUDDB.designAlpha,
+        positions = DeepCopy(JimJimHUDDB.positions),
+        swingTimer = DeepCopy(JimJimHUDDB.swingTimer),
+        tankTools = DeepCopy(JimJimHUDDB.tankTools),
+        runReport = DeepCopy(JimJimHUDDB.runReport),
+        classes = DeepCopy(JimJimHUDDB.classes),
+    }
+    HUD:Print("Saved profile '" .. name .. "'.")
+end
+
+function HUD:LoadProfile(name)
+    name = (name or ""):match("^%s*(.-)%s*$")
+    local p = JimJimHUDDB.profiles and JimJimHUDDB.profiles[name]
+    if not p then HUD:Print("Profile '" .. name .. "' not found."); return end
+    for k, v in pairs(p) do
+        JimJimHUDDB[k] = DeepCopy(v)
+    end
+    HUD:ApplyLayout()
+    if HUD.Options and HUD.Options.ApplyTheme then HUD.Options:ApplyTheme() end
+    HUD:Print("Loaded profile '" .. name .. "'.")
+end
+
+local shareDialog
+function HUD:OpenShareDialog(mode)
+    if not shareDialog then
+        local f = CreateFrame("Frame", "JimJimHUDShareDialog", UIParent, C.BACKDROP_TEMPLATE)
+        f:SetSize(440, 220); f:SetPoint("CENTER"); f:SetFrameStrata("FULLSCREEN_DIALOG")
+        f:SetMovable(true); f:EnableMouse(true); f:RegisterForDrag("LeftButton")
+        f:SetScript("OnDragStart", f.StartMoving); f:SetScript("OnDragStop", f.StopMovingOrSizing)
+        table.insert(UISpecialFrames, "JimJimHUDShareDialog")
+        C.ApplyBlizzardBackdrop(f, 0.96, { 0.88, 0.72, 0.34, 1.0 }, false)
+        local t = f:CreateFontString(nil, "OVERLAY", "GameFontNormal"); t:SetPoint("TOPLEFT", 14, -12); f.title = t
+        local sf = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
+        sf:SetPoint("TOPLEFT", 14, -36); sf:SetPoint("BOTTOMRIGHT", -32, 46)
+        local eb = CreateFrame("EditBox", nil, sf); eb:SetMultiLine(true); eb:SetWidth(380); eb:SetFontObject("GameFontHighlightSmall")
+        eb:SetAutoFocus(false); sf:SetScrollChild(eb); f.eb = eb
+        local act = CreateFrame("Button", nil, f, "UIPanelButtonTemplate"); act:SetSize(110, 24); act:SetPoint("BOTTOMLEFT", 14, 12); f.actBtn = act
+        local cl = CreateFrame("Button", nil, f, "UIPanelButtonTemplate"); cl:SetSize(80, 24); cl:SetPoint("BOTTOMRIGHT", -14, 12); cl:SetText("Close"); cl:SetScript("OnClick", function() f:Hide() end)
+        shareDialog = f
+    end
+    if mode == "EXPORT" then
+        local payload = {
+            scale = JimJimHUDDB.scale,
+            optTheme = JimJimHUDDB.optTheme,
+            positions = JimJimHUDDB.positions,
+            swingTimer = JimJimHUDDB.swingTimer,
+            classes = JimJimHUDDB.classes,
+        }
+        shareDialog.title:SetText("Export Share Code (Ctrl+C to copy)")
+        shareDialog.eb:SetText("JJH1:" .. SerializeLua(payload))
+        shareDialog.eb:HighlightText()
+        shareDialog.actBtn:SetText("Select All")
+        shareDialog.actBtn:SetScript("OnClick", function() shareDialog.eb:SetFocus(); shareDialog.eb:HighlightText() end)
+    else
+        shareDialog.title:SetText("Import Share Code (paste JJH1:...)")
+        shareDialog.eb:SetText("")
+        shareDialog.actBtn:SetText("Apply Import")
+        shareDialog.actBtn:SetScript("OnClick", function()
+            local raw = shareDialog.eb:GetText() or ""
+            if not raw:find("^JJH1:{") then HUD:Print("Invalid share code."); return end
+            local fn = loadstring and loadstring("return " .. raw:sub(6))
+            if not fn then HUD:Print("Could not parse share code."); return end
+            if setfenv then setfenv(fn, {}) end
+            local ok, tbl = pcall(fn)
+            if ok and type(tbl) == "table" then
+                for k, v in pairs(tbl) do JimJimHUDDB[k] = DeepCopy(v) end
+                HUD:ApplyLayout()
+                if HUD.Options then HUD.Options:ApplyTheme(); HUD.Options:Refresh() end
+                HUD:Print("Imported HUD share code!")
+                shareDialog:Hide()
+            else
+                HUD:Print("Import failed.")
+            end
+        end)
+    end
+    shareDialog:Show()
 end
 
 -- Built-in CPU Profiler (/jjh cpu [secs])
@@ -456,6 +581,31 @@ local function RegisterSlashCommands()
             end
         elseif cmd == "cpu" then
             HUD:MeasureCPU(arg)
+        elseif cmd == "run" then
+            local sub = arg:lower()
+            if sub == "demo" then HUD.RunReport:ShowDemoReport()
+            elseif sub == "reset" then HUD.RunReport:StartRun("Manual"); HUD:Print("Run report reset.")
+            else HUD.RunReport:ShowReport() end
+        elseif cmd == "tank" then
+            if arg:lower() == "test" then
+                HUD.TankTools:SetPreview(not HUD.TankTools.preview)
+            else
+                HUD:Print("Tank tools active: " .. tostring(HUD.TankTools:IsTankSpecActive()))
+            end
+        elseif cmd == "profile" then
+            local sub, pName = arg:match("^(%S+)%s*(.*)$")
+            sub = (sub or ""):lower()
+            if sub == "save" then HUD:SaveProfile(pName)
+            elseif sub == "load" then HUD:LoadProfile(pName)
+            elseif sub == "list" then
+                local names = {}
+                for k in pairs(JimJimHUDDB.profiles or {}) do table.insert(names, k) end
+                HUD:Print("Profiles: " .. (#names > 0 and table.concat(names, ", ") or "none"))
+            else
+                HUD:Print("Usage: /jjh profile <save|load|list> [name]")
+            end
+        elseif cmd == "new" then
+            HUD:Print("v2.1.0: Warcry-parity Warrior v2.0, Run Report (all classes), Tank-Spec-Only Tools (Prot War/Pal), Arrow-key Edit Mode, Profiles & Share Codes!")
         elseif cmd == "bars" or cmd == "hp" then
             JimJimHUDDB.showResourceArcs = not JimJimHUDDB.showResourceArcs
             HUD:ApplyLayout()
@@ -546,6 +696,27 @@ bootFrame:SetScript("OnEvent", function(_, event)
         HUD:RestoreAnchorPosition()
         HUD.ResourceArcs:Init(anchor)
         HUD.SwingTimer:Init()
+        if HUD.TankTools then HUD.TankTools:Init() end
+        if HUD.RunReport then HUD.RunReport:Init() end
+
+        -- Quiet repetitive UI combat error spam when enabled
+        if UIErrorsFrame and UIErrorsFrame.AddMessage then
+            local SPAM_MSGS = {
+                ["There is nothing to attack."] = true,
+                ["Not enough rage"] = true,
+                ["Ability is not ready yet."] = true,
+                ["Spell is not ready yet."] = true,
+                ["Out of range."] = true,
+                ["You are too far away!"] = true,
+            }
+            local origAdd = UIErrorsFrame.AddMessage
+            UIErrorsFrame.AddMessage = function(self, msg, ...)
+                if JimJimHUDDB and JimJimHUDDB.suppressErrorSpam and HUD.activeModule and HUD.activeModule.isV2 and type(msg) == "string" and SPAM_MSGS[msg] then
+                    return
+                end
+                return origAdd(self, msg, ...)
+            end
+        end
 
         if HUD.CooldownManager then HUD.CooldownManager:InstallHooks() end
 

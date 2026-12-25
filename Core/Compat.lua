@@ -806,6 +806,178 @@ function C.HasAnyBuffName(buffsTable, namesTable)
     return nil
 end
 
+-- =========================================================================
+-- v2.1 Shared Utilities: Keybinds, Racials, Bag Items & Safe Unit Identifiers
+-- =========================================================================
+local keybindCache = {}
+local keybindDirty = true
+
+local function FormatKeybind(raw)
+    if not raw or raw == "" then return nil end
+    local s = raw:upper()
+    s = s:gsub("SHIFT%-", "S")
+    s = s:gsub("CTRL%-", "C")
+    s = s:gsub("ALT%-", "A")
+    s = s:gsub("BUTTON", "M")
+    s = s:gsub("MOUSEWHEELUP", "MU")
+    s = s:gsub("MOUSEWHEELDOWN", "MD")
+    s = s:gsub("NUMPAD", "N")
+    s = s:gsub("SPACE", "SP")
+    return s
+end
+
+local function BindingNameForSlot(slot)
+    if slot >= 1 and slot <= 12 then return "ACTIONBUTTON" .. slot
+    elseif slot >= 25 and slot <= 36 then return "MULTIACTIONBAR3BUTTON" .. (slot - 24)
+    elseif slot >= 37 and slot <= 48 then return "MULTIACTIONBAR4BUTTON" .. (slot - 36)
+    elseif slot >= 49 and slot <= 60 then return "MULTIACTIONBAR2BUTTON" .. (slot - 48)
+    elseif slot >= 61 and slot <= 72 then return "MULTIACTIONBAR1BUTTON" .. (slot - 60)
+    elseif slot >= 73 and slot <= 120 then return "ACTIONBUTTON" .. (((slot - 1) % 12) + 1)
+    end
+    return nil
+end
+
+function C.InvalidateKeybindCache()
+    keybindDirty = true
+end
+
+function C.RebuildKeybindCache()
+    wipe(keybindCache)
+    keybindDirty = false
+    if not GetActionInfo or not GetBindingKey then return end
+    for slot = 1, 120 do
+        local bName = BindingNameForSlot(slot)
+        local rawKey = bName and GetBindingKey(bName) or nil
+        if rawKey and not C.IsSecret(rawKey) then
+            local shortKey = FormatKeybind(rawKey)
+            if shortKey then
+                local ok, aType, id = pcall(GetActionInfo, slot)
+                if ok and not C.IsSecret(aType) and not C.IsSecret(id) then
+                    if aType == "spell" and id then
+                        local nm = C.GetSpellName(id)
+                        if nm and not keybindCache[nm] then keybindCache[nm] = shortKey end
+                    elseif aType == "macro" and id and GetMacroBody then
+                        local okM, body = pcall(GetMacroBody, id)
+                        if okM and body and not C.IsSecret(body) then
+                            -- Match /cast or /use lines quickly via cache lookup later
+                            table.insert(keybindCache, { macroBody = body:lower(), key = shortKey })
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+function C.FindSpellKeybind(spellName)
+    if not spellName or spellName == "" then return "" end
+    if keybindDirty then C.RebuildKeybindCache() end
+    if keybindCache[spellName] then return keybindCache[spellName] end
+    local lowerName = spellName:lower()
+    for _, entry in ipairs(keybindCache) do
+        if type(entry) == "table" and entry.macroBody and entry.macroBody:find(lowerName, 1, true) then
+            keybindCache[spellName] = entry.key
+            return entry.key
+        end
+    end
+    return ""
+end
+
+local kbEv = CreateFrame("Frame")
+kbEv:RegisterEvent("UPDATE_BINDINGS")
+kbEv:RegisterEvent("ACTIONBAR_SLOT_CHANGED")
+kbEv:SetScript("OnEvent", function() keybindDirty = true end)
+
+-- Active player racial info for Warcry-style thin inner racial arc
+local RACIAL_DEFS = {
+    Dwarf    = { { name = "Stoneform",             dur = 8,  color = { 0.84, 0.88, 0.94 }, icon = "Interface\\Icons\\Spell_Shadow_UnholyStrength" } },
+    NightElf = { { name = "Elune's Light",         dur = 15, color = { 0.46, 0.78, 1.00 }, icon = "Interface\\Icons\\Spell_Nature_StarFall" },
+                 { name = "Shadowmeld",            dur = 10, color = { 0.50, 0.44, 0.96 }, icon = "Interface\\Icons\\Ability_Ambush" } },
+    Orc      = { { name = "Blood Fury",            dur = 15, color = { 1.00, 0.52, 0.16 }, icon = "Interface\\Icons\\Racial_Orc_BerserkerStrength" } },
+    Troll    = { { name = "Berserking",            dur = 10, color = { 0.98, 0.42, 0.74 }, icon = "Interface\\Icons\\Racial_Troll_Berserk" } },
+    Gnome    = { { name = "Eureka!",               dur = 8,  color = { 0.28, 0.92, 0.72 }, icon = "Interface\\Icons\\INV_Misc_Gear_08" },
+                 { name = "Escape Artist",         dur = 1,  color = { 0.30, 0.88, 0.76 }, icon = "Interface\\Icons\\Ability_Rogue_Trip" } },
+    Human    = { { name = "Perception",            dur = 20, color = { 0.74, 0.56, 0.98 }, icon = "Interface\\Icons\\Spell_Nature_Sleep" } },
+    Scourge  = { { name = "Cannibalize",           dur = 10, color = { 0.56, 0.92, 0.34 }, icon = "Interface\\Icons\\Ability_Racial_Cannibalize" },
+                 { name = "Will of the Forsaken",  dur = 5,  color = { 0.68, 0.44, 0.96 }, icon = "Interface\\Icons\\Spell_Shadow_RaiseDead" } },
+    Tauren   = { { name = "War Stomp",             dur = 2,  color = { 0.98, 0.78, 0.42 }, icon = "Interface\\Icons\\Ability_WarStomp" } },
+}
+
+function C.GetPlayerRacialInfo()
+    local _, raceFile = UnitRace("player")
+    local list = raceFile and RACIAL_DEFS[raceFile]
+    if not list then return nil, nil end
+    local byName = {}
+    for _, r in ipairs(list) do
+        byName[r.name] = r
+    end
+    return list[1], byName
+end
+
+-- Bag item scanner for Healthstones & Health/Rage Potions (returns best match + total count)
+function C.FindBagItemCount(patterns)
+    local total = 0
+    local bestID, bestName, bestIcon
+    for bag = 0, 4 do
+        local numSlots = (C_Container and C_Container.GetContainerNumSlots and C_Container.GetContainerNumSlots(bag))
+            or (GetContainerNumSlots and GetContainerNumSlots(bag)) or 0
+        for slot = 1, numSlots do
+            local itemID = (C_Container and C_Container.GetContainerItemID and C_Container.GetContainerItemID(bag, slot))
+                or (GetContainerItemID and GetContainerItemID(bag, slot))
+            if itemID and not C.IsSecret(itemID) then
+                local iName
+                if C_Item and C_Item.GetItemNameByID then
+                    iName = C.SafeString(C_Item.GetItemNameByID(itemID))
+                elseif GetItemInfo then
+                    local ok, nm = pcall(GetItemInfo, itemID)
+                    if ok then iName = C.SafeString(nm) end
+                end
+                if iName then
+                    local lower = iName:lower()
+                    for _, pat in ipairs(patterns) do
+                        if lower:find(pat, 1, true) then
+                            local cnt = 1
+                            if C_Container and C_Container.GetContainerItemInfo then
+                                local info = C_Container.GetContainerItemInfo(bag, slot)
+                                cnt = (info and C.SafeNumber(info.stackCount)) or 1
+                            elseif GetContainerItemInfo then
+                                local _, sc = GetContainerItemInfo(bag, slot)
+                                cnt = C.SafeNumber(sc) or 1
+                            end
+                            total = total + cnt
+                            if not bestID or itemID > bestID then
+                                bestID = itemID
+                                bestName = iName
+                                bestIcon = (C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(itemID))
+                                    or (GetItemIcon and GetItemIcon(itemID)) or 134400
+                            end
+                            break
+                        end
+                    end
+                end
+            end
+        end
+    end
+    if total > 0 then
+        return { itemID = bestID, name = bestName, icon = bestIcon, count = total }
+    end
+    return nil
+end
+
+function C.GetUnitGUIDSafe(unit)
+    if not UnitGUID then return nil end
+    local ok, g = pcall(UnitGUID, unit)
+    if ok and g and not C.IsSecret(g) then return C.SafeString(g) end
+    return nil
+end
+
+function C.GetUnitNameSafe(unit)
+    if not UnitName then return nil end
+    local ok, n = pcall(UnitName, unit)
+    if ok and n and not C.IsSecret(n) then return C.SafeString(n) end
+    return nil
+end
+
 function C.PlayAlertSoundVolume(soundKitID, volumePct)
     if not (JimJimHUDDB and JimJimHUDDB.soundEnabled) then return end
     if PlaySound then

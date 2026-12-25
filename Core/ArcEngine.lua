@@ -1072,3 +1072,227 @@ function AE:CreateSleekArc(parent, config)
     frame:SetValue(0)
     return frame
 end
+
+-- =========================================================================
+-- v2.1 Segmented Spec Arc + Ghost Arc + Concentric Inner Racial Arc (Warcry style!)
+-- =========================================================================
+function AE:CreateSegmentedArc(parent, config)
+    config = config or {}
+    local radius = config.radius or 146
+    local thickness = config.thickness or 16
+    local numSegs = 60
+
+    local frame = CreateFrame("Frame", config.name, parent)
+    frame:SetSize(124, 240)
+    frame:SetClampedToScreen(true)
+    frame.radius = radius
+    frame.thickness = thickness
+    frame.scale = 1.0
+    frame.arcCX = radius * 0.56
+    frame.arcCY = 0
+    frame.startDeg = 220
+    frame.endDeg = 140
+    frame.numSegs = numSegs
+    frame.pieces = 2
+    frame.activePieces = 2
+    frame.pct = 0
+    frame.color = config.color or { 0.86, 0.88, 0.94 }
+    frame.ghostMode = false
+    frame.ghostPhase = 0
+    frame.shatterStart = 0
+    frame.racialActive = false
+    frame.racialColor = { 0.46, 0.78, 1.00 }
+    frame.racialPct = 0
+
+    -- Main segmented pieces (backing + colored fill)
+    frame.trackSegs = {}
+    frame.fillSegs = {}
+    for i = 1, numSegs do
+        local tr = frame:CreateTexture(nil, "BACKGROUND", nil, 0)
+        tr:SetTexture(HUD.MEDIA_PATH .. "ArcSegment")
+        tr:SetVertexColor(0.10, 0.10, 0.12, 0.78)
+        frame.trackSegs[i] = tr
+
+        local fl = frame:CreateTexture(nil, "ARTWORK", nil, 1)
+        fl:SetTexture(HUD.MEDIA_PATH .. "ArcSegment")
+        fl:SetAlpha(0)
+        frame.fillSegs[i] = fl
+    end
+
+    -- Thin concentric inner racial arc (24 segments)
+    frame.racialSegs = {}
+    for i = 1, 24 do
+        local rs = frame:CreateTexture(nil, "ARTWORK", nil, 2)
+        rs:SetTexture(HUD.MEDIA_PATH .. "SleekArcSeg")
+        rs:SetBlendMode("ADD")
+        rs:SetAlpha(0)
+        frame.racialSegs[i] = rs
+    end
+
+    -- Readouts
+    local labelFS = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    labelFS:SetPoint("BOTTOM", frame, "BOTTOM", -6, 12)
+    labelFS:SetShadowOffset(1, -1); labelFS:SetShadowColor(0, 0, 0, 0.95)
+    frame.labelText = labelFS
+
+    local racialNumFS = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    racialNumFS:SetPoint("LEFT", frame, "CENTER", 14, -42)
+    racialNumFS:SetShadowOffset(1, -1); racialNumFS:SetShadowColor(0, 0, 0, 0.95)
+    frame.racialNum = racialNumFS
+
+    local racialNameFS = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    racialNameFS:SetPoint("TOPLEFT", racialNumFS, "BOTTOMLEFT", 0, -1)
+    racialNameFS:SetShadowOffset(1, -1); racialNameFS:SetShadowColor(0, 0, 0, 0.95)
+    frame.racialName = racialNameFS
+
+    local function AngleForT(t)
+        return math.rad(Lerp(frame.startDeg, frame.endDeg, t))
+    end
+
+    function frame:Layout()
+        local R = self.radius * self.scale
+        local th = self.thickness * self.scale
+        self.arcCX = R * 0.56
+        self:SetSize(math.max(96, R * 0.78), math.max(176, R * 1.60))
+        local spanRad = math.abs(math.rad(self.endDeg - self.startDeg))
+        local segLen = (R * spanRad / self.numSegs) * 2.15
+
+        for i = 1, self.numSegs do
+            local t = (i - 1) / (self.numSegs - 1)
+            local rad = AngleForT(t)
+            local px = self.arcCX + R * math.cos(rad)
+            local py = self.arcCY + R * math.sin(rad)
+
+            local tr = self.trackSegs[i]
+            tr:SetSize(th, segLen)
+            tr:ClearAllPoints(); tr:SetPoint("CENTER", self, "CENTER", px, py); tr:SetRotation(rad)
+
+            local fl = self.fillSegs[i]
+            fl:SetSize(th - 3, segLen)
+            fl:ClearAllPoints(); fl:SetPoint("CENTER", self, "CENTER", px, py); fl:SetRotation(rad)
+        end
+
+        local rR = R - (th * 0.5) - 11
+        local rLen = (rR * math.abs(math.rad(216 - 144)) / 24) * 2.65
+        for i = 1, 24 do
+            local t = (i - 1) / 23
+            local rad = math.rad(Lerp(216, 144, t))
+            local rs = self.racialSegs[i]
+            rs:SetSize(8 * self.scale, rLen)
+            rs:ClearAllPoints()
+            rs:SetPoint("CENTER", self, "CENTER", self.arcCX + rR * math.cos(rad), self.arcCY + rR * math.sin(rad))
+            rs:SetRotation(rad)
+        end
+    end
+
+    function frame:SetScaleFactor(sc)
+        self.scale = sc or 1.0
+        self:Layout()
+    end
+
+    function frame:SetSpecMode(pieces, r, g, b)
+        self.pieces = math.max(1, pieces or 1)
+        self.color = { r or 0.86, g or 0.88, b or 0.94 }
+    end
+
+    function frame:SetState(active, pct, activePieces, labelStr)
+        self.pct = Clamp01(pct)
+        self.activePieces = math.max(0, activePieces or self.pieces)
+        self.ghostMode = false
+        local c = self.color
+        local perPiece = self.numSegs / self.pieces
+        local shatterAge = GetTime() - (self.shatterStart or 0)
+        local shattering = (self.shatterStart > 0 and shatterAge < 0.45)
+
+        for i = 1, self.numSegs do
+            local pieceIdx = math.floor((i - 1) / perPiece) + 1
+            local posInPiece = ((i - 1) % perPiece) / perPiece
+            local isGap = (self.pieces > 1) and (pieceIdx > 1) and (posInPiece < 0.09)
+            local t = (i - 1) / (self.numSegs - 1)
+            local tr = self.trackSegs[i]
+            local fl = self.fillSegs[i]
+            if isGap then
+                tr:SetAlpha(0); fl:SetAlpha(0)
+            elseif not active then
+                tr:SetAlpha(0); fl:SetAlpha(0)
+            else
+                tr:SetVertexColor(0.16, 0.16, 0.18, 0.85)
+                tr:SetAlpha(0.85)
+                if shattering then
+                    fl:SetVertexColor(1, 0.35, 0.25, 1)
+                    fl:SetAlpha((1 - shatterAge / 0.45) * 0.9)
+                elseif pieceIdx <= self.activePieces and t <= self.pct then
+                    fl:SetVertexColor(c[1], c[2], c[3], 1)
+                    fl:SetAlpha(0.95)
+                else
+                    fl:SetVertexColor(0.32, 0.32, 0.36, 1)
+                    fl:SetAlpha(0.55)
+                end
+            end
+        end
+        self.labelText:SetText(labelStr or "")
+    end
+
+    function frame:SetGhostMode(active, r, g, b, labelStr)
+        self.ghostMode = active and true or false
+        if not active then
+            self.labelText:SetText("")
+            return
+        end
+        self.color = { r or self.color[1], g or self.color[2], b or self.color[3] }
+        self.labelText:SetText(labelStr or "")
+    end
+
+    function frame:TriggerShatter()
+        self.shatterStart = GetTime()
+    end
+
+    function frame:SetRacialState(active, pct, remSec, nameStr, r, g, b)
+        self.racialActive = active and true or false
+        self.racialPct = Clamp01(pct)
+        self.racialColor = { r or 0.46, g or 0.78, b or 1.00 }
+        local full = math.floor(self.racialPct * 24 + 0.5)
+        for i = 1, 24 do
+            local rs = self.racialSegs[i]
+            if active and i <= full then
+                rs:SetVertexColor(self.racialColor[1], self.racialColor[2], self.racialColor[3], 1)
+                rs:SetAlpha(0.90)
+            else
+                rs:SetAlpha(0)
+            end
+        end
+        if active then
+            self.racialNum:SetText(string.format("%d", math.ceil(remSec or 0)))
+            self.racialNum:SetTextColor(self.racialColor[1], self.racialColor[2], self.racialColor[3])
+            self.racialName:SetText(nameStr or "")
+            self.racialName:SetTextColor(self.racialColor[1], self.racialColor[2], self.racialColor[3])
+            self.racialNum:Show(); self.racialName:Show()
+        else
+            self.racialNum:Hide(); self.racialName:Hide()
+        end
+    end
+
+    function frame:UpdateAnimation(elapsed)
+        if self.ghostMode then
+            self.ghostPhase = self.ghostPhase + elapsed * 3.0
+            local w = 0.14 + 0.18 * (0.5 + 0.5 * math.sin(self.ghostPhase))
+            local c = self.color
+            local perPiece = self.numSegs / self.pieces
+            for i = 1, self.numSegs do
+                local pieceIdx = math.floor((i - 1) / perPiece) + 1
+                local posInPiece = ((i - 1) % perPiece) / perPiece
+                local isGap = (self.pieces > 1) and (pieceIdx > 1) and (posInPiece < 0.09)
+                if isGap then
+                    self.trackSegs[i]:SetAlpha(0); self.fillSegs[i]:SetAlpha(0)
+                else
+                    self.trackSegs[i]:SetVertexColor(c[1], c[2], c[3], w)
+                    self.trackSegs[i]:SetAlpha(w)
+                    self.fillSegs[i]:SetAlpha(0)
+                end
+            end
+        end
+    end
+
+    frame:Layout()
+    return frame
+end

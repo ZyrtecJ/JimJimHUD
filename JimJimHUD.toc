@@ -19,6 +19,8 @@ Core\ArcEngine.lua
 Core\SecureButtons.lua
 Core\EditMode.lua
 Core\SwingTimer.lua
+Core\TankTools.lua
+Core\RunReport.lua
 Core\ResourceArcs.lua
 Core\Core.lua
 Core\SetupGuide.lua

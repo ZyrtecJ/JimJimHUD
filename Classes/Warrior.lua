@@ -1,87 +1,115 @@
--- JimJimHUD: Warrior Class Module (Forged Bloodsteel & Molten Rage Aesthetic)
--- Inspired by Forever Warrior Hud, Ultimate Warrior, Max Warrior Suite, Warcry & WeaponSwingTimer-Queuing
+-- JimJimHUD: Warrior v2.0 Class Module (Warcry 1.6.0 Parity + Signature Shockwave & High-Rage Simmer!)
 local ADDON_NAME, HUD = ...
 local C = HUD.Compat
 local SD = HUD.SpecDetector
 local AE = HUD.ArcEngine
-local SB = HUD.SecureButtons
+local CM = HUD.CooldownManager
+local EM = HUD.EditMode
 
 local W = {}
 HUD:RegisterClassModule("WARRIOR", W)
 
 W.classToken = "WARRIOR"
 W.icon = "Interface\\Icons\\Ability_Warrior_OffensiveStance"
+W.isV2 = true
+W.capabilities = { tankCapable = true, hasRunReport = true, usesSwingTimer = true, usesCooldownManager = true }
 
--- Blood-Red Molten Rage, Spiked Iron & Warcry Shockwaves Theme
-local WAR_RING = HUD.MEDIA_PATH .. "Warrior\\WarriorRingFrame"
-local THEME = {
-    steel     = { 0.82, 0.16, 0.14 },
-    trimSteel = { 0.86, 0.14, 0.12, 0.78 },
-    obsidian  = { 0.08, 0.02, 0.02, 0.88 },
-    crimson   = { 0.72, 0.06, 0.06 },
-    bloodHot  = { 1.00, 0.16, 0.10 },
-    molten    = { 0.98, 0.36, 0.12 },
-    forge     = { 1.00, 0.46, 0.06 },
-    forgeHot  = { 1.00, 0.90, 0.42 },
-    swingHot  = { 1.00, 0.46, 0.34 },
-    cobalt    = { 0.24, 0.62, 0.98 },
-    bronze    = { 0.96, 0.68, 0.22 },
-    offhand   = { 0.82, 0.30, 0.26 },
-    procGold  = { 1.00, 0.80, 0.26 },
+-- Border styles (8 presets) x 7 colors
+local BORDER_COLORS = {
+    { value = "crimson", label = "Crimson", r = 0.90, g = 0.22, b = 0.18 },
+    { value = "steel",   label = "Steel",   r = 0.72, g = 0.76, b = 0.82 },
+    { value = "gold",    label = "Gold",    r = 0.96, g = 0.78, b = 0.26 },
+    { value = "amber",   label = "Amber",   r = 1.00, g = 0.52, b = 0.14 },
+    { value = "cobalt",  label = "Blue",    r = 0.30, g = 0.64, b = 0.98 },
+    { value = "emerald", label = "Green",   r = 0.30, g = 0.86, b = 0.44 },
+    { value = "black",   label = "Dark",    r = 0.24, g = 0.24, b = 0.28 },
+}
+
+local BORDER_STYLES = {
+    { value = "crisp",   label = "Crisp 1px" },
+    { value = "heavy",   label = "Heavy 2px" },
+    { value = "tooltip", label = "Tooltip" },
+    { value = "dialog",  label = "Iron frame" },
+    { value = "glow",    label = "Ember rim" },
+    { value = "bevel",   label = "Beveled" },
+    { value = "minimal", label = "Minimal" },
+    { value = "none",    label = "Borderless" },
 }
 
 local WARCRY_SPELLS = {
-    ["Battle Shout"]       = { 1.00, 0.42, 0.12 },
-    ["Demoralizing Shout"] = { 0.95, 0.22, 0.16 },
-    ["Challenging Shout"]  = { 1.00, 0.26, 0.10 },
-    ["Intimidating Shout"] = { 0.96, 0.14, 0.22 },
-    ["Bloodrage"]          = { 0.94, 0.10, 0.10 },
-    ["Berserker Rage"]     = { 1.00, 0.18, 0.12 },
-    ["Death Wish"]         = { 1.00, 0.12, 0.08 },
+    ["Battle Shout"]       = { 1.00, 0.76, 0.22 },
+    ["Demoralizing Shout"] = { 0.96, 0.24, 0.16 },
+    ["Challenging Shout"]  = { 1.00, 0.30, 0.10 },
+    ["Intimidating Shout"] = { 0.96, 0.14, 0.24 },
+    ["Bloodrage"]          = { 0.96, 0.12, 0.12 },
+    ["Berserker Rage"]     = { 1.00, 0.22, 0.12 },
+    ["Death Wish"]         = { 1.00, 0.14, 0.10 },
+    ["Shield Wall"]        = { 0.90, 0.84, 0.64 },
 }
 
--- =========================================================================
--- WoW Forever Warrior Spell Definitions (matched dynamically by name!)
--- =========================================================================
-local STANCES = {
-    { name = "Battle Stance",    short = "BAT", color = THEME.bronze,  fallbackIcon = "Interface\\Icons\\Ability_Warrior_OffensiveStance" },
-    { name = "Defensive Stance", short = "DEF", color = THEME.cobalt,  fallbackIcon = "Interface\\Icons\\Ability_Warrior_DefensiveStance" },
-    { name = "Berserker Stance", short = "ZER", color = THEME.crimson, fallbackIcon = "Interface\\Icons\\Ability_Racial_Avatar" },
+local PROC_DEFS = {
+    { name = "Revenge",      reqStance = "Defensive Stance", cue = "Def!",    color = { 0.96, 0.78, 0.26 }, icon = "Interface\\Icons\\Ability_Warrior_Revenge" },
+    { name = "Shield Slam",  reqStance = nil,                cue = nil,       color = { 0.42, 0.78, 1.00 }, icon = "Interface\\Icons\\INV_Shield_05" },
+    { name = "Overpower",    reqStance = "Battle Stance",    cue = "Battle!", color = { 1.00, 0.64, 0.18 }, icon = "Interface\\Icons\\Ability_MeleeDamage" },
+    { name = "Execute",      reqStance = nil,                cue = "Swap!",   badStance = "Defensive Stance", color = { 0.96, 0.26, 0.22 }, icon = "Interface\\Icons\\INV_Sword_48" },
+    { name = "Victory Rush", reqStance = nil,                cue = nil,       color = { 0.32, 0.90, 0.46 }, icon = "Interface\\Icons\\Ability_Warrior_Devastate" },
+    { name = "Slam",         reqStance = nil,                cue = nil,       color = { 0.92, 0.76, 0.38 }, icon = "Interface\\Icons\\Ability_Warrior_DecisiveStrike" },
 }
 
-local DUMP_SPELLS = {
-    { name = "Heroic Strike", short = "HS",     color = THEME.forge,  fallbackIcon = "Interface\\Icons\\Ability_Rogue_Ambush" },
-    { name = "Cleave",        short = "CLEAVE", color = THEME.molten, fallbackIcon = "Interface\\Icons\\Ability_Warrior_Cleave" },
+local DEBUFF_DEFS = {
+    { name = "Sunder Armor",       dur = 30, color = { 0.96, 0.64, 0.22 }, maxStacks = 5, icon = "Interface\\Icons\\Ability_Warrior_Sunder" },
+    { name = "Demoralizing Shout", dur = 30, color = { 0.86, 0.48, 0.18 }, icon = "Interface\\Icons\\Ability_Warrior_WarCry" },
+    { name = "Thunder Clap",       dur = 30, color = { 0.34, 0.72, 1.00 }, maxMobs = 4, icon = "Interface\\Icons\\Spell_Nature_ThunderClap" },
+    { name = "Rend",               dur = 21, color = { 0.96, 0.28, 0.22 }, icon = "Interface\\Icons\\Ability_Gouge" },
+    { name = "Hamstring",          dur = 15, color = { 0.86, 0.74, 0.34 }, icon = "Interface\\Icons\\Ability_ShockWave" },
+    { name = "Piercing Howl",      dur = 6,  color = { 0.74, 0.56, 0.98 }, icon = "Interface\\Icons\\Spell_Shadow_DeathScream" },
+    { name = "Disarm",             dur = 10, color = { 0.82, 0.86, 0.92 }, icon = "Interface\\Icons\\Ability_Warrior_Disarm" },
 }
 
-local REACTIVE_SPELLS = {
-    { name = "Overpower",    short = "OP",    reqStance = "Battle Stance",    stanceHint = "BATTLE", color = THEME.bronze,   fallbackIcon = "Interface\\Icons\\Ability_MeleeDamage" },
-    { name = "Revenge",      short = "REV",   reqStance = "Defensive Stance", stanceHint = "DEF",    color = THEME.cobalt,   fallbackIcon = "Interface\\Icons\\Ability_Warrior_Revenge" },
-    { name = "Execute",      short = "EXEC",  reqStance = nil,                stanceHint = nil,      color = THEME.crimson,  fallbackIcon = "Interface\\Icons\\INV_Sword_48" },
-    { name = "Victory Rush", short = "VRUSH", reqStance = nil,                stanceHint = nil,      color = { 0.30, 0.88, 0.46 }, fallbackIcon = "Interface\\Icons\\Ability_Warrior_Devastate" },
+local UP_NOW_DEFS = {
+    { name = "Shield Wall",       dur = 10, icon = "Interface\\Icons\\Ability_Warrior_ShieldWall" },
+    { name = "Last Stand",        dur = 20, icon = "Interface\\Icons\\Spell_Holy_AshesToAshes" },
+    { name = "Death Wish",        dur = 30, icon = "Interface\\Icons\\Spell_Shadow_DeathPact" },
+    { name = "Recklessness",      dur = 15, icon = "Interface\\Icons\\Ability_CriticalStrike" },
+    { name = "Retaliation",       dur = 15, icon = "Interface\\Icons\\Ability_Warrior_Challange" },
+    { name = "Bloodrage",         dur = 10, icon = "Interface\\Icons\\Ability_Racial_BloodRage" },
+    { name = "Berserker Rage",    dur = 10, icon = "Interface\\Icons\\Spell_Nature_AncestralGuardian" },
+    { name = "Challenging Shout", dur = 6,  icon = "Interface\\Icons\\Ability_BullRush" },
 }
 
--- Spec-ordered bottom crescent cooldown rows (unknown spells are automatically hidden!)
-local CD_LISTS = {
-    Arms       = { "Mortal Strike", "Whirlwind", "Sweeping Strikes", "Spearing Strike", "Slam", "Thunder Clap", "Rend", "Charge", "Bloodrage", "Retaliation" },
-    Fury       = { "Bloodthirst", "Whirlwind", "Death Wish", "Reckless Swings", "Berserker Rage", "Bloodrage", "Intercept", "Charge", "Rend" },
-    Protection = { "Shield Slam", "Shield Block", "Taunt", "Thunder Clap", "Sunder Armor", "Demoralizing Shout", "Last Stand", "Shield Wall", "Bloodrage" },
+local STANCE_BARS = {
+    ["Battle Stance"]    = { "Charge", "Overpower", "Thunder Clap", "Rend", "Sweeping Strikes", "Retaliation", "Mocking Blow" },
+    ["Defensive Stance"] = { "Taunt", "Shield Block", "Shield Slam", "Revenge", "Disarm", "Shield Wall", "Last Stand" },
+    ["Berserker Stance"] = { "Intercept", "Whirlwind", "Pummel", "Berserker Rage", "Death Wish", "Recklessness", "Bloodthirst" },
 }
 
 local DEFAULT_CLASS_DB = {
+    role = "AUTO", -- AUTO | TANK | DPS
+    animations = "FULL", -- FULL | REDUCED | OFF
     showClassArt = true,
-    showRageArc = true,
-    showSwingArc = true,
-    showOffhandArc = true,
-    showCastBar = true,
-    showQueueHighlight = true,
-    showReactiveRow = true,
-    showStanceDock = true,
-    showCooldownRow = true,
-    alertMissingShout = true,
-    alertProcs = true,
-    alertHighRage = true,
-    rageDumpThreshold = 60,
+    showSpecArc = true,
+    showGhostArcs = true,
+    showRacialArc = true,
+    showShout = true,
+    shoutWarnSec = 15,
+    showPartyMissingShout = true,
+    showProcs = true,
+    showKeybinds = true,
+    showDebuffs = true,
+    showUpNow = true,
+    showRageBar = true,
+    showStanceBar = true,
+    showConsumables = true,
+    showSwapBtn = true,
+    showNoShieldWarn = true,
+    showTrainerWarn = true,
+    rageDumpAt = 60,
+    borderStyle = "crisp",
+    borderColor = "crimson",
+    arcScale = 100,
+    -- Saved Weapon Swap sets
+    tankMH = nil, tankOH = nil,
+    twoMH = nil, twoOH = nil,
 }
 
 -- =========================================================================
@@ -89,75 +117,65 @@ local DEFAULT_CLASS_DB = {
 -- =========================================================================
 local state = {
     spec = "Arms",
-    -- Rage tracking (supports WoW Forever combat secret values via native StatusBar passthrough!)
-    rage = 0,
-    maxRage = 100,
-    rawRage = 0,
-    rawMaxRage = 100,
-    rageIsSecret = false,
-    lastReactiveReady = {},
-    -- Stance tracking (live in combat via stance bar!)
-    activeStance = nil,
-    -- Dual-wield / shield check
-    hasOffhandWeapon = false,
     hasShield = false,
-    -- Swing tracking (server-authoritative PLAYER_SWING)
-    inMeleeSwing = false,
-    swingStart = 0,
-    swingDuration = 3.0,
-    swingLastEnd = 0,
-    ohSwingStart = 0,
-    ohSwingDuration = 2.0,
-    ohSwingLastEnd = 0,
-    -- Queued next-melee strike (Heroic Strike / Cleave)
-    queuedSpell = nil,
-    -- Cast / Channel bar (doubles on right curved arc)
-    castActive = false,
-    castIsChannel = false,
-    castName = nil,
-    castIcon = nil,
-    castStart = 0,
-    castEnd = 0,
-    -- Shouts & buffs (hybrid OOC Aura sync + combat spellcast tracking)
-    hasBattleShout = false,
-    shoutExpires = 0,
-    shieldBlockActive = false,
-    shieldBlockExpires = 0,
-    shieldBlockCharges = 0,
-    shieldBlockMaxCharges = 1,
-    flurryCharges = 0,
-    hasFlurry = false,
-    -- Alert & warcry shockwave state
-    lastAlertKey = nil,
-    lastSoundTime = 0,
-    roarStart = 0,
-    roarDuration = 1.25,
-    roarColor = { 1.00, 0.26, 0.12 },
-    roarPhase = 0,
-    lastTestRoar = -1,
-    -- Dynamic known spell lists
-    knownStances = {},
-    knownDumps = {},
-    knownReactives = {},
-    battleShout = nil,
-    rageGenSpell = nil,
-    cdSpells = {},
+    activeStance = "Battle Stance",
+    -- Rage (secret-safe!)
+    rage = 0, maxRage = 100, rawRage = 0, rawMaxRage = 100, rageSecret = false,
+    -- Battle Shout
+    shoutActive = false, shoutStart = 0, shoutEnd = 0, shoutMissingNames = {},
+    -- Left Spec Arc (Shield Block 7s/2 blocks | Sweeping Strikes 5 | Enrage/Death Wish)
+    sbActive = false, sbStart = 0, sbEnd = 0, sbCharges = 2, sbPrevCharges = 2,
+    ssActive = false, ssStart = 0, ssEnd = 0, ssCharges = 5,
+    enrageActive = false, enrageStart = 0, enrageEnd = 0,
+    dwActive = false, dwStart = 0, dwEnd = 0,
+    -- Racial
+    racialDef = nil, racialByName = nil,
+    racialActive = false, racialName = nil, racialEnd = 0, racialDur = 10, racialColor = { 0.46, 0.78, 1 },
+    -- Up Now active buff timers
+    upNowEnd = {},
+    -- Per-mob Debuff Tracker: mobTimers[guid][debuffName] = { endTime, dur, stacks, mobName }
+    mobTimers = {},
+    clapMobOrder = {}, -- WoW Forever 4-mob cap tracker
+    -- Shockwave / High-Rage Simmer animation state (KEPT!)
+    roarStart = 0, roarDur = 1.25, roarColor = { 1, 0.24, 0.12 }, roarPhase = 0,
+    -- Trainer level-up reminder
+    trainerText = nil, trainerUntil = 0,
+    -- Previews & throttles
+    editShown = false, lastCMScan = 0, lastPartyScan = 0, lastBagScan = 0,
+    potionInfo = nil, hsInfo = nil,
 }
 
 local function GetDB()
     return HUD:GetClassDB("WARRIOR", DEFAULT_CLASS_DB)
 end
 
-local function GetCharDB()
-    if not JimJimHUDCharDB then JimJimHUDCharDB = {} end
-    if type(JimJimHUDCharDB.warrior) ~= "table" then JimJimHUDCharDB.warrior = {} end
-    return JimJimHUDCharDB.warrior
+local function BorderRGB()
+    local c = GetDB().borderColor or "crimson"
+    for _, e in ipairs(BORDER_COLORS) do if e.value == c then return e.r, e.g, e.b end end
+    return 0.90, 0.22, 0.18
 end
 
--- Inspect off-hand slot (17): distinguish Shield vs Weapon vs Empty
-local function RefreshOffhandStatus()
+local function ApplyFrameBorder(f)
+    if not f or not f.SetBackdrop then return end
+    local style = GetDB().borderStyle or "crisp"
+    local r, g, b = BorderRGB()
+    if style == "none" then
+        f:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8" })
+        f:SetBackdropColor(0.06, 0.04, 0.04, 0.80)
+    elseif style == "heavy" then
+        f:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 2 })
+        f:SetBackdropColor(0.06, 0.04, 0.04, 0.88); f:SetBackdropBorderColor(r, g, b, 0.95)
+    elseif style == "tooltip" or style == "dialog" then
+        f:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 10, insets = { left = 2, right = 2, top = 2, bottom = 2 } })
+        f:SetBackdropColor(0.06, 0.04, 0.04, 0.88); f:SetBackdropBorderColor(r, g, b, 0.95)
+    else
+        f:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+        f:SetBackdropColor(0.06, 0.04, 0.04, 0.86); f:SetBackdropBorderColor(r, g, b, style == "minimal" and 0.45 or 0.90)
+    end
+end
+
+local function RefreshShield()
     state.hasShield = false
-    state.hasOffhandWeapon = false
     local itemID = GetInventoryItemID and GetInventoryItemID("player", 17)
     if not itemID or C.IsSecret(itemID) then return end
     local _, _, _, _, _, classID, subClassID
@@ -166,1362 +184,951 @@ local function RefreshOffhandStatus()
     elseif GetItemInfoInstant then
         _, _, _, _, _, classID, subClassID = GetItemInfoInstant(itemID)
     end
-    if classID == 4 and subClassID == 6 then
-        state.hasShield = true
-    elseif classID == 2 then
-        state.hasOffhandWeapon = true
-    end
+    state.hasShield = (classID == 4 and subClassID == 6)
+end
+
+function W:IsTankRole()
+    local role = GetDB().role or "AUTO"
+    if role == "TANK" then return true end
+    if role == "DPS" then return false end
+    RefreshShield()
+    return state.hasShield or (state.spec == "Protection")
 end
 
 function W:GetLevelingFallbackSpec()
-    RefreshOffhandStatus()
-    if state.hasShield then
-        return "Protection"
-    elseif state.hasOffhandWeapon then
-        return "Fury"
-    end
-    return "Arms"
+    RefreshShield()
+    return state.hasShield and "Protection" or "Arms"
+end
+
+function W:GetRequiredTrackedBuffs()
+    local list = {}
+    if C.IsSpellKnownByName("Battle Shout") then table.insert(list, "Battle Shout") end
+    if C.IsSpellKnownByName("Shield Block") then table.insert(list, "Shield Block") end
+    if C.IsSpellKnownByName("Sweeping Strikes") then table.insert(list, "Sweeping Strikes") end
+    if C.HasTalentByName("Enrage") then table.insert(list, "Enrage") end
+    if C.IsSpellKnownByName("Death Wish") then table.insert(list, "Death Wish") end
+    return list
+end
+
+local function TriggerWarcryPulse(r, g, b, dur)
+    if GetDB().animations == "OFF" then return end
+    state.roarStart = GetTime()
+    state.roarDur = dur or 1.25
+    state.roarColor = { r or 1.0, g or 0.24, b or 0.12 }
+    HUD:WakeUpdate()
 end
 
 -- =========================================================================
--- Dynamic Spellbook & Talent Discovery (hides unknown spells automatically!)
+-- Weapon Swap (one-key, works mid-fight!)
 -- =========================================================================
-local function RefreshKnownSpells()
-    RefreshOffhandStatus()
-
-    state.knownStances = {}
-    for _, def in ipairs(STANCES) do
-        local known = C.IsSpellKnownByName(def.name)
-        if known then
-            table.insert(state.knownStances, {
-                name = def.name,
-                short = def.short,
-                color = def.color,
-                spellID = known.spellID,
-                icon = known.icon or def.fallbackIcon,
-            })
-        end
+function W:SaveWeaponSet(setName)
+    local mh = GetInventoryItemID and GetInventoryItemID("player", 16)
+    local oh = GetInventoryItemID and GetInventoryItemID("player", 17)
+    local db = GetDB()
+    if setName == "tank" then
+        db.tankMH, db.tankOH = mh, oh
+        HUD:Print("Saved Tank weapon set.")
+    else
+        db.twoMH, db.twoOH = mh, oh
+        HUD:Print("Saved 2H/DPS weapon set.")
     end
+end
 
-    state.knownDumps = {}
-    for _, def in ipairs(DUMP_SPELLS) do
-        local known = C.IsSpellKnownByName(def.name)
-        if known then
-            table.insert(state.knownDumps, {
-                name = def.name,
-                short = def.short,
-                color = def.color,
-                spellID = known.spellID,
-                icon = known.icon or def.fallbackIcon,
-            })
-        end
+function W:ToggleWeaponSwap()
+    local db = GetDB()
+    local curMH = GetInventoryItemID and GetInventoryItemID("player", 16)
+    local useTank = (curMH ~= db.tankMH) and db.tankMH ~= nil
+    local mh = useTank and db.tankMH or db.twoMH
+    local oh = useTank and db.tankOH or db.twoOH
+    if not mh then
+        HUD:Print("Save sets first: /jjh swap tank  and  /jjh swap two")
+        return
     end
-
-    state.knownReactives = {}
-    for _, def in ipairs(REACTIVE_SPELLS) do
-        local known = C.IsSpellKnownByName(def.name)
-        if known then
-            table.insert(state.knownReactives, {
-                name = def.name,
-                short = def.short,
-                reqStance = def.reqStance,
-                stanceHint = def.stanceHint,
-                color = def.color,
-                spellID = known.spellID,
-                icon = known.icon or def.fallbackIcon,
-            })
-        end
+    local eqFn = (C_Item and C_Item.EquipItemByName) or EquipItemByName
+    if eqFn then
+        pcall(eqFn, mh, 16)
+        if oh then pcall(eqFn, oh, 17) end
     end
+end
 
-    state.battleShout = C.IsSpellKnownByName("Battle Shout")
-    state.rageGenSpell = C.IsSpellKnownByName("Berserker Rage") or C.IsSpellKnownByName("Bloodrage")
-
-    -- Key talent checks for left-arc inner gem sockets
-    state.hasFlurry = C.HasTalentByName("Flurry")
-    local impSB = C.GetTalentRank("Improved Shield Block")
-    state.shieldBlockMaxCharges = (impSB and impSB > 0) and 2 or 1
-
-    -- Ensure preferred dump spell is valid
-    local cdb = GetCharDB()
-    local dumpValid = false
-    if cdb.preferredDump then
-        for _, d in ipairs(state.knownDumps) do
-            if d.name == cdb.preferredDump then dumpValid = true; break end
-        end
+-- =========================================================================
+-- Rage / Stance / Buff / Debuff / Bag Sync
+-- =========================================================================
+local function SyncRage()
+    local cur = UnitPower and UnitPower("player", 1) or 0
+    local mx = UnitPowerMax and UnitPowerMax("player", 1) or 100
+    state.rawRage = cur; state.rawMaxRage = mx
+    if C.IsSecret(cur) or C.IsSecret(mx) then
+        state.rageSecret = true
+        return
     end
-    if not dumpValid then
-        cdb.preferredDump = state.knownDumps[1] and state.knownDumps[1].name or nil
-    end
+    state.rageSecret = false
+    state.rage = C.SafeNumber(cur) or 0
+    state.maxRage = math.max(1, C.SafeNumber(mx) or 100)
+end
 
-    -- Spec-ordered cooldown crescent (avoid duplicating rageGenSpell mounted on top dock)
-    state.cdSpells = {}
-    local rawList = CD_LISTS[state.spec] or CD_LISTS.Arms
-    local dockRageGenName = state.rageGenSpell and state.rageGenSpell.name or nil
-    for _, spellName in ipairs(rawList) do
-        if dockRageGenName and spellName == dockRageGenName then
-            -- Already shown in the top-center dock
-        else
-            local known = C.IsSpellKnownByName(spellName)
-            if known and #state.cdSpells < 7 then
-                table.insert(state.cdSpells, known)
+local function SyncStance()
+    local act = C.GetActiveStanceAura()
+    state.activeStance = (act and act.name) or "Battle Stance"
+end
+
+local function ScanBags()
+    state.potionInfo = C.FindBagItemCount({ "healing potion", "rage potion", "mighty rage" })
+    state.hsInfo = C.FindBagItemCount({ "healthstone" })
+end
+
+local function ScanPartyShout()
+    wipe(state.shoutMissingNames)
+    if InCombatLockdown() or not GetDB().showPartyMissingShout then return end
+    if not IsInGroup or not IsInGroup() then return end
+    local prefix = IsInRaid() and "raid" or "party"
+    local count = IsInRaid() and GetNumGroupMembers() or math.max(0, GetNumGroupMembers() - 1)
+    for i = 1, math.min(count, 10) do
+        local u = prefix .. i
+        if UnitExists(u) and not UnitIsDeadOrGhost(u) then
+            local buffs, sec = C.ScanUnitBuffs(u)
+            if not sec and not buffs["Battle Shout"] then
+                local nm = C.GetUnitNameSafe(u)
+                if nm then table.insert(state.shoutMissingNames, nm) end
             end
         end
     end
 end
 
-local function FindEntry(list, name)
-    if not name then return nil end
-    for _, item in ipairs(list) do
-        if item.name == name then return item end
-    end
-    return nil
-end
-
--- =========================================================================
--- Hybrid Buff / Stance / Rage / Cast / Swing Sync
--- =========================================================================
-local function SyncStanceFromBar()
-    state.activeStance = C.GetActiveStanceAura()
-end
-
-local function SyncRage()
-    local cur = UnitPower and UnitPower("player", 1) or 0
-    local mx = UnitPowerMax and UnitPowerMax("player", 1) or 100
-    state.rawRage = cur
-    state.rawMaxRage = mx
-    if C.IsSecret(cur) or C.IsSecret(mx) then
-        state.rageIsSecret = true
-        return
-    end
-    state.rageIsSecret = false
-    state.rage = C.SafeNumber(cur) or 0
-    state.maxRage = math.max(1, C.SafeNumber(mx) or 100)
-end
-
-local function SyncBuffsOutOfCombat()
+local function SyncOOCBuffs()
     if InCombatLockdown() then return end
-    local buffs, hadSecret = C.ScanUnitBuffs("player")
-    if hadSecret then return end
-
+    local buffs, sec = C.ScanUnitBuffs("player")
+    if sec then return end
     local now = GetTime()
 
     local bs = buffs["Battle Shout"]
     if bs then
-        state.hasBattleShout = true
-        state.shoutExpires = (bs.expirationTime and bs.expirationTime > 0) and bs.expirationTime or (now + 120)
+        state.shoutActive = true
+        state.shoutEnd = (bs.expirationTime and bs.expirationTime > now) and bs.expirationTime or (now + 120)
     else
-        state.hasBattleShout = false
-        state.shoutExpires = 0
+        state.shoutActive = false; state.shoutEnd = 0
     end
 
     local sb = buffs["Shield Block"]
     if sb then
-        state.shieldBlockActive = true
-        state.shieldBlockExpires = (sb.expirationTime and sb.expirationTime > 0) and sb.expirationTime or (now + 5)
-        state.shieldBlockCharges = (sb.stacks and sb.stacks > 0) and sb.stacks or state.shieldBlockMaxCharges
+        state.sbActive = true
+        state.sbEnd = (sb.expirationTime and sb.expirationTime > now) and sb.expirationTime or (now + 7)
+        state.sbStart = state.sbEnd - 7
+        state.sbCharges = (sb.stacks and sb.stacks > 0) and sb.stacks or 2
     else
-        state.shieldBlockActive = false
-        state.shieldBlockCharges = 0
+        state.sbActive = false; state.sbCharges = 0
     end
 
-    local fl = buffs["Flurry"]
-    if fl then
-        state.flurryCharges = (fl.stacks and fl.stacks > 0) and fl.stacks or 3
+    local ss = buffs["Sweeping Strikes"]
+    if ss then
+        state.ssActive = true
+        state.ssEnd = (ss.expirationTime and ss.expirationTime > now) and ss.expirationTime or (now + 20)
+        state.ssCharges = (ss.stacks and ss.stacks > 0) and ss.stacks or 5
     else
-        state.flurryCharges = 0
+        state.ssActive = false; state.ssCharges = 0
     end
 
-    SyncStanceFromBar()
-end
+    local enr = buffs["Enrage"]
+    state.enrageActive = enr ~= nil
+    if enr then state.enrageEnd = (enr.expirationTime and enr.expirationTime > now) and enr.expirationTime or (now + 12) end
 
-local function RefreshWeaponSpeed()
-    if UnitAttackSpeed then
-        local ok, mainSpeed, offSpeed = pcall(UnitAttackSpeed, "player")
-        mainSpeed = ok and C.SafeNumber(mainSpeed) or nil
-        offSpeed = ok and C.SafeNumber(offSpeed) or nil
-        if mainSpeed and mainSpeed > 0.4 then
-            state.swingDuration = mainSpeed
-        end
-        if offSpeed and offSpeed > 0.4 then
-            state.ohSwingDuration = offSpeed
-        end
-    end
-end
+    local dw = buffs["Death Wish"]
+    state.dwActive = dw ~= nil
+    if dw then state.dwEnd = (dw.expirationTime and dw.expirationTime > now) and dw.expirationTime or (now + 30) end
 
-local function SyncPlayerCast(isChannel)
-    local name, texture, startMS, endMS
-    local channelFlag = false
-
-    local function TryRead(fn, flag)
-        if not fn then return false end
-        local ok, n, _, tex, sMS, eMS = pcall(fn, "player")
-        if not ok or n == nil or C.IsSecret(n) or C.IsSecret(sMS) or C.IsSecret(eMS) then
-            return false
-        end
-        local s = C.SafeNumber(sMS)
-        local e = C.SafeNumber(eMS)
-        if s and e and e > s then
-            name = C.SafeString(n)
-            texture = (not C.IsSecret(tex)) and tex or nil
-            startMS = s
-            endMS = e
-            channelFlag = flag
-            return true
-        end
-        return false
-    end
-
-    local found = false
-    if isChannel == true then
-        found = TryRead(UnitChannelInfo, true)
-    elseif isChannel == false then
-        found = TryRead(UnitCastingInfo, false)
-    else
-        found = TryRead(UnitCastingInfo, false) or TryRead(UnitChannelInfo, true)
-    end
-
-    if found then
-        state.castActive = true
-        state.castIsChannel = channelFlag
-        state.castName = name
-        state.castIcon = texture
-        state.castStart = startMS / 1000
-        state.castEnd = endMS / 1000
-        HUD:SetCasting(true)
-    else
-        local wasActive = state.castActive
-        state.castActive = false
-        state.castIsChannel = false
-        state.castName = nil
-        state.castIcon = nil
-        state.castStart = 0
-        state.castEnd = 0
-        HUD:SetCasting(false)
-        if wasActive then
-            state.swingLastEnd = 0
+    if state.racialByName then
+        state.racialActive = false
+        for rName, rDef in pairs(state.racialByName) do
+            local rb = buffs[rName]
+            if rb then
+                state.racialActive = true
+                state.racialName = rName
+                state.racialDur = rDef.dur
+                state.racialColor = rDef.color
+                state.racialEnd = (rb.expirationTime and rb.expirationTime > now) and rb.expirationTime or (now + rDef.dur)
+                break
+            end
         end
     end
 end
 
-local function TriggerWarcryPulse(r, g, b, duration)
-    state.roarStart = GetTime()
-    state.roarDuration = duration or 1.25
-    state.roarColor = { r or 1.0, g or 0.24, b or 0.12 }
+local function SyncCombatTracked(now)
+    local sb = CM:ReadTrackedBuff("Shield Block")
+    if sb.tracked then
+        state.sbActive = sb.active
+        if sb.active then
+            local ch = (sb.stacks ~= nil) and sb.stacks or state.sbCharges
+            if ch < state.sbPrevCharges and ch == 0 and (state.sbEnd - now) > 2.5 then
+                W.specArc:TriggerShatter()
+            end
+            state.sbPrevCharges = ch
+            state.sbCharges = ch
+            if sb.startTime and sb.duration and sb.duration > 0 then
+                state.sbStart = sb.startTime; state.sbEnd = sb.startTime + sb.duration
+            end
+        end
+    end
+    local ss = CM:ReadTrackedBuff("Sweeping Strikes")
+    if ss.tracked then
+        state.ssActive = ss.active
+        if ss.active and ss.stacks ~= nil then state.ssCharges = ss.stacks end
+    end
+    local bs = CM:ReadTrackedBuff("Battle Shout")
+    if bs.tracked then
+        state.shoutActive = bs.active
+        if bs.active and bs.startTime and bs.duration and bs.duration > 0 then
+            state.shoutEnd = bs.startTime + bs.duration
+        end
+    end
+    local enr = CM:ReadTrackedBuff("Enrage")
+    if enr.tracked then state.enrageActive = enr.active end
 end
 
-local function OnPlayerSpellSucceeded(spellID)
+local function RecordMobDebuff(debuffName, mobGUID, mobName, dur, stacks)
+    if not mobGUID then return end
+    local now = GetTime()
+    if not state.mobTimers[mobGUID] then state.mobTimers[mobGUID] = {} end
+    local prev = state.mobTimers[mobGUID][debuffName]
+    local st = stacks or ((prev and prev.endTime > now) and (prev.stacks or 1) or 1)
+    if debuffName == "Sunder Armor" then
+        st = math.min(5, (prev and prev.endTime > now) and ((prev.stacks or 0) + 1) or 1)
+        if st == 5 and HUD.RunReport then HUD.RunReport:RecordMetric("sunderPulls5", 1) end
+    end
+    state.mobTimers[mobGUID][debuffName] = { endTime = now + dur, dur = dur, stacks = st, mobName = mobName or "Mob" }
+end
+
+local function OnSpellSucceeded(spellID)
     local name = C.GetSpellName(spellID) or C.knownByID[spellID]
     if not name then return end
     local now = GetTime()
 
-    local warcryCol = WARCRY_SPELLS[name]
-    if warcryCol then
-        TriggerWarcryPulse(warcryCol[1], warcryCol[2], warcryCol[3], 1.25)
+    if WARCRY_SPELLS[name] then
+        local c = WARCRY_SPELLS[name]
+        TriggerWarcryPulse(c[1], c[2], c[3], 1.25)
     end
 
-    if name == "Battle Shout" then
-        state.hasBattleShout = true
-        state.shoutExpires = now + 120
-    elseif name == "Shield Block" then
-        state.shieldBlockActive = true
-        state.shieldBlockExpires = now + 5
-        state.shieldBlockCharges = state.shieldBlockMaxCharges
-    elseif name == "Heroic Strike" or name == "Cleave" then
-        state.queuedSpell = nil
+    -- Racial cast tracking
+    if state.racialByName and state.racialByName[name] then
+        local rd = state.racialByName[name]
+        state.racialActive = true
+        state.racialName = name
+        state.racialDur = rd.dur
+        state.racialColor = rd.color
+        state.racialEnd = now + rd.dur
+        TriggerWarcryPulse(rd.color[1], rd.color[2], rd.color[3], 0.90)
     end
+
+    -- Up Now big cooldowns
+    for _, u in ipairs(UP_NOW_DEFS) do
+        if name == u.name then
+            state.upNowEnd[name] = now + u.dur
+            break
+        end
+    end
+
+    -- Core timers & Run Report metrics
+    if name == "Battle Shout" then
+        state.shoutActive = true; state.shoutStart = now; state.shoutEnd = now + 120
+    elseif name == "Shield Block" then
+        state.sbActive = true; state.sbStart = now; state.sbEnd = now + 7; state.sbCharges = 2; state.sbPrevCharges = 2
+        if HUD.RunReport then HUD.RunReport:RecordMetric("shieldBlockCasts", 1) end
+    elseif name == "Sweeping Strikes" then
+        state.ssActive = true; state.ssStart = now; state.ssEnd = now + 20; state.ssCharges = 5
+    elseif name == "Death Wish" then
+        state.dwActive = true; state.dwStart = now; state.dwEnd = now + 30
+    elseif name == "Revenge" and HUD.RunReport then HUD.RunReport:RecordMetric("revengeUsed", 1)
+    elseif name == "Overpower" and HUD.RunReport then HUD.RunReport:RecordMetric("overpowerUsed", 1)
+    elseif name == "Execute" and HUD.RunReport then HUD.RunReport:RecordMetric("executeUsed", 1)
+    elseif name == "Rend" and HUD.RunReport then HUD.RunReport:RecordMetric("rendUsed", 1)
+    end
+
+    -- Debuffs tracked per mob GUID (Thunder Clap respects Forever's 4-mob cap!)
+    local tGUID = C.GetUnitGUIDSafe("target")
+    local tName = C.GetUnitNameSafe("target")
+    for _, d in ipairs(DEBUFF_DEFS) do
+        if name == d.name then
+            if d.name == "Thunder Clap" then
+                local targets = {}
+                if tGUID then table.insert(targets, { g = tGUID, n = tName }) end
+                for i = 1, 8 do
+                    local ug = C.GetUnitGUIDSafe("nameplate" .. i)
+                    if ug and ug ~= tGUID and #targets < 4 then
+                        table.insert(targets, { g = ug, n = C.GetUnitNameSafe("nameplate" .. i) })
+                    end
+                end
+                for _, mob in ipairs(targets) do
+                    RecordMobDebuff(d.name, mob.g, mob.n, d.dur, 1)
+                end
+            elseif tGUID then
+                RecordMobDebuff(d.name, tGUID, tName, d.dur)
+            end
+            break
+        end
+    end
+    HUD:WakeUpdate()
 end
 
 -- =========================================================================
--- UI Construction
+-- UI Construction (Warcry layout + Edge-Aligned Horn/Shockwave Animations!)
 -- =========================================================================
 function W:Init(anchor)
     self.anchor = anchor
     self.root = CreateFrame("Frame", "JimJimHUDWarriorFrame", anchor)
     self.root:SetAllPoints(anchor)
 
-    local radius = JimJimHUDDB.arcRadius or 155
-
-    -- 0. Edge-Aligned Spiked Iron Collar & Warcry Shockwaves Art Layer (no top crest!)
+    -- 0. Edge-Aligned Spiked Iron Collar & Expanding Warcry Shockwaves (KEPT!)
     local roarL = self.root:CreateTexture(nil, "BACKGROUND", nil, -6)
-    roarL:SetTexture(HUD.MEDIA_PATH .. "Warrior\\WarriorShockwaveLeft")
-    roarL:SetBlendMode("ADD")
-    roarL:SetAlpha(0)
+    roarL:SetTexture(HUD.MEDIA_PATH .. "Warrior\\WarriorShockwaveLeft"); roarL:SetBlendMode("ADD"); roarL:SetAlpha(0)
     self.roarLeft = roarL
-
     local roarR = self.root:CreateTexture(nil, "BACKGROUND", nil, -6)
-    roarR:SetTexture(HUD.MEDIA_PATH .. "Warrior\\WarriorShockwaveRight")
-    roarR:SetBlendMode("ADD")
-    roarR:SetAlpha(0)
+    roarR:SetTexture(HUD.MEDIA_PATH .. "Warrior\\WarriorShockwaveRight"); roarR:SetBlendMode("ADD"); roarR:SetAlpha(0)
     self.roarRight = roarR
-
     local hornL = self.root:CreateTexture(nil, "BACKGROUND", nil, -4)
-    hornL:SetTexture(HUD.MEDIA_PATH .. "Warrior\\WarriorHornLeft")
-    hornL:SetAlpha(0.90)
+    hornL:SetTexture(HUD.MEDIA_PATH .. "Warrior\\WarriorHornLeft"); hornL:SetAlpha(0)
     self.hornLeft = hornL
-
     local hornR = self.root:CreateTexture(nil, "BACKGROUND", nil, -4)
-    hornR:SetTexture(HUD.MEDIA_PATH .. "Warrior\\WarriorHornRight")
-    hornR:SetAlpha(0.90)
+    hornR:SetTexture(HUD.MEDIA_PATH .. "Warrior\\WarriorHornRight"); hornR:SetAlpha(0)
     self.hornRight = hornR
 
-    -- 1. Left Primary Curved Arc: Live Rage Gauge (0..100)
-    self.rageArc = AE:CreateCurvedArc(self.root, {
-        name = "JJHWarRageArc",
-        side = "LEFT",
-        radius = radius,
-        thickness = 18,
-        topDeg = 138,
-        botDeg = 222,
-        segments = 64,
-        fillDirection = "BOTTOM_TO_TOP",
-        fillColor = THEME.crimson,
-        fillColorEnd = THEME.bloodHot,
-        trackColor = THEME.obsidian,
-        trimColor = THEME.trimSteel,
-        showSpark = true,
-    })
-    -- Up to 3 inner gem sockets (Fury: 3 Flurry gems, Prot: 1-2 Shield Block gems)
-    self.rageArc:CreatePipArc(3, 29, 18)
-    -- Enable C++ native masked curved StatusBar for secret-safe live Rage in combat!
-    self.rageArc:EnableNativeStatusBar()
+    -- 1. Left Segmented Spec Arc + Ghost Arc + Inner Racial Arc
+    self.specArc = AE:CreateSegmentedArc(self.root, { name = "JJHWarSpecArc", radius = 148, thickness = 16 })
+    self.specArc:SetPoint("CENTER", UIParent, "CENTER", -112, 0)
 
-    -- 2. Right Primary Curved Arc: Server-Authoritative PLAYER_SWING + Cast/Channel Bar
-    self.swingArc = AE:CreateCurvedArc(self.root, {
-        name = "JJHWarSwingArc",
-        side = "RIGHT",
-        radius = radius,
-        thickness = 18,
-        topDeg = 42,
-        botDeg = -42,
-        segments = 64,
-        fillDirection = "BOTTOM_TO_TOP",
-        fillColor = THEME.steel,
-        fillColorEnd = THEME.swingHot,
-        trackColor = THEME.obsidian,
-        trimColor = THEME.trimSteel,
-        showSpark = true,
-    })
+    -- 2. Battle Shout Centerpiece
+    local shoutF = CreateFrame("Frame", "JJHWarShoutFrame", self.root, C.BACKDROP_TEMPLATE)
+    shoutF:SetSize(48, 48)
+    shoutF:SetPoint("CENTER", UIParent, "CENTER", 0, 128)
+    local sIc = shoutF:CreateTexture(nil, "ARTWORK"); sIc:SetPoint("TOPLEFT", 2, -2); sIc:SetPoint("BOTTOMRIGHT", -2, 2)
+    sIc:SetTexture("Interface\\Icons\\Ability_Warrior_BattleShout"); sIc:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    local sKB = shoutF:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); sKB:SetPoint("BOTTOMRIGHT", -2, 2); sKB:SetShadowOffset(1, -1)
+    local sTime = shoutF:CreateFontString(nil, "OVERLAY", "GameFontNormal"); sTime:SetPoint("TOP", shoutF, "BOTTOM", 0, -3); sTime:SetShadowOffset(1, -1)
+    local sMiss = shoutF:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall"); sMiss:SetPoint("TOP", sTime, "BOTTOM", 0, -2); sMiss:SetTextColor(1, 0.45, 0.35)
+    shoutF.icon = sIc; shoutF.kb = sKB; shoutF.timer = sTime; shoutF.missing = sMiss
+    self.shoutFrame = shoutF
 
-    -- 2b. Concentric Inner Off-Hand Dual-Wield Swing Arc (hidden unless DW weapon equipped!)
-    self.offhandArc = AE:CreateCurvedArc(self.root, {
-        name = "JJHWarOHArc",
-        side = "RIGHT",
-        radius = math.max(95, radius - 21),
-        thickness = 7,
-        topDeg = 38,
-        botDeg = -38,
-        segments = 44,
-        fillDirection = "BOTTOM_TO_TOP",
-        fillColor = THEME.offhand,
-        trackColor = { 0.05, 0.05, 0.06, 0.55 },
-        trimColor = { 0.45, 0.50, 0.56, 0.35 },
-        showSpark = false,
-    })
-    self.offhandArc.valueText:SetText("")
-    self.offhandArc.labelText:SetText("")
-    self.offhandArc:Hide()
-
-    -- 3. Actionable Alert Banner (below Top-Center Stance & Shout Dock; no top spec pill!)
-    local alert = CreateFrame("Frame", "JJHWarAlertBanner", self.root, C.BACKDROP_TEMPLATE)
-    alert:SetSize(250, 26)
-    alert:SetPoint("TOP", self.root, "TOP", 0, -66)
-    C.ApplyBlizzardBackdrop(alert, 0.92, THEME.crimson, false)
-    local alertFS = alert:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    alertFS:SetPoint("CENTER")
-    alertFS:SetTextColor(1.0, 0.94, 0.80)
-    alert.text = alertFS
-    alert:Hide()
-    self.alertBanner = alert
-
-    -- 4. Interactive Clickable Medallions
-    self.flyout = SB:CreatePickerFlyout("JJHWarFlyout")
-
-    -- Arc Caps (Riveted Spiked Iron Rings)
-    self.dumpBtn = SB:CreateMedallion(self.root, "JJHWarDumpBtn", 42, THEME.bloodHot, WAR_RING)
-    self.rightCapBtn = SB:CreateMedallion(self.root, "JJHWarRightCapBtn", 42, THEME.steel, WAR_RING)
-
-    -- Top-Center Stance & Battle Shout Crown (Battle Shout is enlarged centerpiece!)
-    self.stanceButtons = {}
-    for i = 1, 3 do
-        local b = SB:CreateMedallion(self.root, "JJHWarStanceBtn" .. i, 30, THEME.steel, WAR_RING)
-        b:Hide()
-        self.stanceButtons[i] = b
+    -- 3. Reactive Proc Row (with live keybinds + wrong-stance cues!)
+    local procRoot = CreateFrame("Frame", "JJHWarProcRoot", self.root)
+    procRoot:SetSize(228, 56)
+    procRoot:SetPoint("CENTER", UIParent, "CENTER", 148, 52)
+    self.procRoot = procRoot
+    self.procIcons = {}
+    for i, pd in ipairs(PROC_DEFS) do
+        local pf = CreateFrame("Frame", nil, procRoot, C.BACKDROP_TEMPLATE)
+        pf:SetSize(38, 38)
+        pf:SetPoint("LEFT", (i - 1) * 44, 0)
+        local ic = pf:CreateTexture(nil, "ARTWORK"); ic:SetPoint("TOPLEFT", 2, -2); ic:SetPoint("BOTTOMRIGHT", -2, 2)
+        ic:SetTexture(pd.icon); ic:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        local kb = pf:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); kb:SetPoint("BOTTOMRIGHT", -2, 2); kb:SetShadowOffset(1, -1)
+        local cue = pf:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall"); cue:SetPoint("TOP", pf, "BOTTOM", 0, -2); cue:SetShadowOffset(1, -1)
+        pf.icon = ic; pf.kb = kb; pf.cue = cue; pf.def = pd
+        pf:Hide()
+        self.procIcons[i] = pf
     end
-    self.shoutBtn = SB:CreateMedallion(self.root, "JJHWarShoutBtn", 38, THEME.forge, WAR_RING)
-    self.rageGenBtn = SB:CreateMedallion(self.root, "JJHWarRageGenBtn", 32, THEME.bloodHot, WAR_RING)
 
-    -- Reactive Proc Row (Overpower / Revenge / Execute / Victory Rush — combat-safe dim/pop!)
-    self.reactiveButtons = {}
+    -- 4. Per-Mob Debuff Timer Bars (gliding, pulsing tenths < 3s!)
+    local debRoot = CreateFrame("Frame", "JJHWarDebuffRoot", self.root)
+    debRoot:SetSize(188, 120)
+    debRoot:SetPoint("CENTER", UIParent, "CENTER", 168, -26)
+    local dHdr = debRoot:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); dHdr:SetPoint("TOPLEFT", 2, 0); dHdr:SetTextColor(0.96, 0.88, 0.72)
+    debRoot.header = dHdr
+    self.debuffRoot = debRoot
+    self.debuffBars = {}
+    for i = 1, 5 do
+        local bar = CreateFrame("StatusBar", nil, debRoot, C.BACKDROP_TEMPLATE)
+        bar:SetSize(184, 16)
+        bar:SetPoint("TOPLEFT", 0, -16 - (i - 1) * 19)
+        bar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+        bar:SetMinMaxValues(0, 1)
+        local ic = bar:CreateTexture(nil, "ARTWORK"); ic:SetSize(14, 14); ic:SetPoint("LEFT", 1, 0); ic:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        local nm = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); nm:SetPoint("LEFT", ic, "RIGHT", 4, 0); nm:SetShadowOffset(1, -1)
+        local tm = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); tm:SetPoint("RIGHT", -4, 0); tm:SetShadowOffset(1, -1)
+        bar.icon = ic; bar.name = nm; bar.time = tm
+        bar:Hide()
+        self.debuffBars[i] = bar
+    end
+
+    -- 5. "Up Now" Active Cooldown Row
+    local upRoot = CreateFrame("Frame", "JJHWarUpNowRoot", self.root)
+    upRoot:SetSize(180, 36)
+    upRoot:SetPoint("CENTER", UIParent, "CENTER", 0, -112)
+    self.upRoot = upRoot
+    self.upIcons = {}
     for i = 1, 4 do
-        local b = SB:CreateMedallion(self.root, "JJHWarReactiveBtn" .. i, 34, THEME.procGold, WAR_RING)
-        b:Hide()
-        self.reactiveButtons[i] = b
+        local uf = CreateFrame("Frame", nil, upRoot, C.BACKDROP_TEMPLATE)
+        uf:SetSize(30, 30)
+        uf:SetPoint("LEFT", (i - 1) * 34, 0)
+        local ic = uf:CreateTexture(nil, "ARTWORK"); ic:SetPoint("TOPLEFT", 2, -2); ic:SetPoint("BOTTOMRIGHT", -2, 2); ic:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        local tm = uf:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); tm:SetPoint("CENTER"); tm:SetShadowOffset(1, -1)
+        uf.icon = ic; uf.time = tm; uf:Hide()
+        self.upIcons[i] = uf
     end
 
-    -- Bottom Curved Cooldown Crescent (up to 7 known spells)
-    self.cdButtons = {}
-    for i = 1, 7 do
-        local b = SB:CreateMedallion(self.root, "JJHWarCDBtn" .. i, 34, THEME.steel, WAR_RING)
-        b:Hide()
-        self.cdButtons[i] = b
+    -- 6. Compact Secret-Safe Rage Bar + Stance-Swapping Cooldown Bar + Trinkets + Potions + Healthstone
+    local barRoot = CreateFrame("Frame", "JJHWarBarRoot", self.root)
+    barRoot:SetSize(360, 62)
+    barRoot:SetPoint("CENTER", UIParent, "CENTER", 0, -162)
+    self.barRoot = barRoot
+
+    local rageBar = CreateFrame("StatusBar", nil, barRoot, C.BACKDROP_TEMPLATE)
+    rageBar:SetSize(316, 13)
+    rageBar:SetPoint("TOP", 0, 0)
+    rageBar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+    rageBar:SetStatusBarColor(0.86, 0.16, 0.14, 0.96)
+    rageBar:SetMinMaxValues(0, 100)
+    local rTxt = rageBar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); rTxt:SetPoint("CENTER"); rTxt:SetShadowOffset(1, -1)
+    local dumpTxt = rageBar:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall"); dumpTxt:SetPoint("RIGHT", -6, 0); dumpTxt:SetTextColor(1, 0.78, 0.24)
+    rageBar.text = rTxt; rageBar.dump = dumpTxt
+    self.rageBar = rageBar
+
+    self.barSlots = {}
+    for i = 1, 10 do
+        local sf = CreateFrame("Frame", nil, barRoot, C.BACKDROP_TEMPLATE)
+        sf:SetSize(30, 30)
+        sf:SetPoint("TOPLEFT", 6 + (i - 1) * 34, -18)
+        local ic = sf:CreateTexture(nil, "ARTWORK"); ic:SetPoint("TOPLEFT", 2, -2); ic:SetPoint("BOTTOMRIGHT", -2, 2); ic:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        local cd = CreateFrame("Cooldown", nil, sf, "CooldownFrameTemplate"); cd:SetAllPoints(); cd:SetHideCountdownNumbers(true)
+        local cdFS = sf:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); cdFS:SetPoint("CENTER"); cdFS:SetShadowOffset(1, -1)
+        local kbFS = sf:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall"); kbFS:SetPoint("BOTTOMRIGHT", -1, 1); kbFS:SetShadowOffset(1, -1)
+        local cntFS = sf:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); cntFS:SetPoint("TOPRIGHT", -1, -1); cntFS:SetShadowOffset(1, -1)
+        sf.icon = ic; sf.cooldown = cd; sf.cdText = cdFS; sf.kb = kbFS; sf.count = cntFS
+        sf:Hide()
+        self.barSlots[i] = sf
     end
 
-    -- 5. Event Frame (zero forbidden events; unit-scoped where applicable)
+    local stLbl = barRoot:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    stLbl:SetPoint("TOP", barRoot, "BOTTOM", 0, 2)
+    self.stanceLabel = stLbl
+
+    -- 7. One-Key Weapon Swap Button (works mid-fight!)
+    local swapBtn = CreateFrame("Button", "JJHWarSwapBtn", self.root, C.BACKDROP_TEMPLATE)
+    swapBtn:SetSize(40, 28)
+    swapBtn:SetPoint("CENTER", UIParent, "CENTER", 96, -112)
+    local swFS = swapBtn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); swFS:SetPoint("CENTER"); swFS:SetText("1H<>2H")
+    swapBtn:SetScript("OnClick", function() W:ToggleWeaponSwap() end)
+    swapBtn.text = swFS
+    self.swapBtn = swapBtn
+
+    -- NO SHIELD! + Trainer Reminder Banners
+    local warnFS = self.root:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    warnFS:SetPoint("TOP", shoutF, "BOTTOM", 0, -24)
+    warnFS:SetTextColor(1.0, 0.24, 0.20)
+    warnFS:SetShadowOffset(2, -2); warnFS:SetShadowColor(0, 0, 0, 0.96)
+    self.warnText = warnFS
+
+    -- Register all movable elements in Edit Mode (arrow-key nudgeable!)
+    EM:RegisterElement("warArc", { frame = self.specArc, label = "Warrior Spec Arc", group = "war", settingsTab = "war_arcs", getDefaultPos = function() return -112, 0 end, onEditToggle = function(a) state.editShown = a; HUD:WakeUpdate() end, onWheelScale = function(d) local db = GetDB(); db.arcScale = math.max(50, math.min(200, (db.arcScale or 100) + (d > 0 and 10 or -10))); W:ApplyLayout() end })
+    EM:RegisterElement("warShout", { frame = self.shoutFrame, label = "Battle Shout", group = "war", settingsTab = "war_procs", getDefaultPos = function() return 0, 128 end })
+    EM:RegisterElement("warProcs", { frame = self.procRoot, label = "Procs", group = "war", settingsTab = "war_procs", getDefaultPos = function() return 148, 52 end })
+    EM:RegisterElement("warDebuffs", { frame = self.debuffRoot, label = "Mob Debuffs", group = "war", settingsTab = "war_debuffs", getDefaultPos = function() return 168, -26 end })
+    EM:RegisterElement("warUpNow", { frame = self.upRoot, label = "Up Now Bar", group = "war", settingsTab = "war_bars", getDefaultPos = function() return 0, -112 end })
+    EM:RegisterElement("warBar", { frame = self.barRoot, label = "Rage & Stance Bar", group = "war", settingsTab = "war_bars", getDefaultPos = function() return 0, -162 end })
+    EM:RegisterElement("warSwap", { frame = self.swapBtn, label = "Weapon Swap", group = "war", settingsTab = "war_bars", getDefaultPos = function() return 96, -112 end })
+
+    -- Events (zero forbidden events!)
     local ev = CreateFrame("Frame")
     ev:RegisterUnitEvent("UNIT_POWER_UPDATE", "player")
     pcall(ev.RegisterUnitEvent, ev, "UNIT_POWER_FREQUENT", "player")
     ev:RegisterUnitEvent("UNIT_MAXPOWER", "player")
     ev:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
-    ev:RegisterUnitEvent("UNIT_SPELLCAST_START", "player")
-    ev:RegisterUnitEvent("UNIT_SPELLCAST_STOP", "player")
-    ev:RegisterUnitEvent("UNIT_SPELLCAST_FAILED", "player")
-    ev:RegisterUnitEvent("UNIT_SPELLCAST_INTERRUPTED", "player")
-    ev:RegisterUnitEvent("UNIT_SPELLCAST_DELAYED", "player")
-    ev:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_START", "player")
-    ev:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_STOP", "player")
-    ev:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_UPDATE", "player")
-    ev:RegisterUnitEvent("UNIT_ATTACK_SPEED", "player")
     ev:RegisterUnitEvent("UNIT_AURA", "player")
     ev:RegisterEvent("UPDATE_SHAPESHIFT_FORM")
-    ev:RegisterEvent("UPDATE_SHAPESHIFT_FORMS")
-    ev:RegisterEvent("PLAYER_ENTER_COMBAT")
-    ev:RegisterEvent("PLAYER_LEAVE_COMBAT")
-    ev:RegisterEvent("PLAYER_SWING")
-
+    ev:RegisterEvent("BAG_UPDATE_DELAYED")
+    ev:RegisterEvent("PLAYER_LEVEL_UP")
+    ev:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
     ev:SetScript("OnEvent", function(_, event, arg1, arg2, arg3)
         if event == "UNIT_POWER_UPDATE" or event == "UNIT_POWER_FREQUENT" or event == "UNIT_MAXPOWER" then
-            if arg1 == "player" then SyncRage() end
-        elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
-            if arg1 == "player" and arg3 then
-                OnPlayerSpellSucceeded(arg3)
-            end
-        elseif event == "UNIT_SPELLCAST_START" or event == "UNIT_SPELLCAST_DELAYED" then
-            if arg1 == "player" then SyncPlayerCast(false) end
-        elseif event == "UNIT_SPELLCAST_CHANNEL_START" or event == "UNIT_SPELLCAST_CHANNEL_UPDATE" then
-            if arg1 == "player" then SyncPlayerCast(true) end
-        elseif event == "UNIT_SPELLCAST_STOP" or event == "UNIT_SPELLCAST_FAILED" or event == "UNIT_SPELLCAST_INTERRUPTED" or event == "UNIT_SPELLCAST_CHANNEL_STOP" then
-            if arg1 == "player" then SyncPlayerCast(nil) end
-        elseif event == "UNIT_AURA" then
-            if arg1 == "player" and not InCombatLockdown() then
-                SyncBuffsOutOfCombat()
-            end
-        elseif event == "UPDATE_SHAPESHIFT_FORM" or event == "UPDATE_SHAPESHIFT_FORMS" then
-            SyncStanceFromBar()
-        elseif event == "UNIT_ATTACK_SPEED" then
-            RefreshWeaponSpeed()
-        elseif event == "PLAYER_SWING" then
-            local swingDuration, swingType = arg1, arg2
-            local mhType = (Enum and Enum.PlayerSwingType and Enum.PlayerSwingType.MainHand) or 0
-            local ohType = (Enum and Enum.PlayerSwingType and Enum.PlayerSwingType.OffHand) or 1
-            if not C.IsSecret(swingType) then
-                local dur = C.SafeNumber(swingDuration)
-                local now = GetTime()
-                if swingType == nil or swingType == mhType then
-                    if dur and dur > 0 then
-                        state.swingDuration = dur
-                    else
-                        RefreshWeaponSpeed()
-                    end
-                    state.swingStart = now
-                    state.swingLastEnd = now + state.swingDuration
-                    state.queuedSpell = nil
-                elseif swingType == ohType then
-                    if dur and dur > 0 then
-                        state.ohSwingDuration = dur
-                    else
-                        RefreshWeaponSpeed()
-                    end
-                    state.ohSwingStart = now
-                    state.ohSwingLastEnd = now + state.ohSwingDuration
-                end
-            end
-        elseif event == "PLAYER_ENTER_COMBAT" then
-            state.inMeleeSwing = true
-            RefreshWeaponSpeed()
-        elseif event == "PLAYER_LEAVE_COMBAT" then
-            state.inMeleeSwing = false
-            state.queuedSpell = nil
+            if arg1 == "player" then SyncRage(); HUD:WakeUpdate() end
+        elseif event == "UNIT_SPELLCAST_SUCCEEDED" and arg1 == "player" and arg3 then
+            OnSpellSucceeded(arg3)
+        elseif event == "UNIT_AURA" and arg1 == "player" then
+            if not InCombatLockdown() then SyncOOCBuffs() end
+        elseif event == "UPDATE_SHAPESHIFT_FORM" then
+            SyncStance(); HUD:WakeUpdate()
+        elseif event == "BAG_UPDATE_DELAYED" then
+            ScanBags()
+        elseif event == "PLAYER_EQUIPMENT_CHANGED" then
+            RefreshShield()
+        elseif event == "PLAYER_LEVEL_UP" and GetDB().showTrainerWarn then
+            state.trainerText = "New Warrior skills at Trainer!"
+            state.trainerUntil = GetTime() + 14
+            HUD:WakeUpdate()
         end
     end)
     self.eventFrame = ev
 
     state.spec = SD.GetEffectiveSpec()
-    RefreshKnownSpells()
-    RefreshWeaponSpeed()
-    SyncRage()
-    SyncBuffsOutOfCombat()
-    self:BindInteractiveButtons()
+    state.racialDef, state.racialByName = C.GetPlayerRacialInfo()
+    RefreshShield(); SyncStance(); SyncRage(); SyncOOCBuffs(); ScanBags(); ScanPartyShout()
     self:ApplyLayout()
 end
 
 function W:ApplyLayout()
     if not self.root then return end
     local db = GetDB()
-    local R = JimJimHUDDB.arcRadius or 155
+    self.specArc:SetScaleFactor((db.arcScale or 100) / 100)
+    ApplyFrameBorder(self.shoutFrame)
+    ApplyFrameBorder(self.rageBar)
+    ApplyFrameBorder(self.swapBtn)
+    for _, pf in ipairs(self.procIcons) do ApplyFrameBorder(pf) end
+    for _, b in ipairs(self.debuffBars) do ApplyFrameBorder(b) end
+    for _, uf in ipairs(self.upIcons) do ApplyFrameBorder(uf) end
+    for _, sf in ipairs(self.barSlots) do ApplyFrameBorder(sf) end
 
-    -- Position & scale edge-aligned iron spikes & warcry shockwaves (1:1 exact match to arc outer rim!)
-    if self.hornLeft and self.hornRight and self.roarLeft and self.roarRight then
-        local artOn = (JimJimHUDDB.showClassDesign ~= false) and (db.showClassArt ~= false)
-        if artOn then
-            local sc = R / 155.0
-            local aw = 256 * sc
-            local ah = 512 * sc
-            local offset = 105 * sc
-            self.hornLeft:SetSize(aw, ah)
-            self.hornLeft:ClearAllPoints()
-            self.hornLeft:SetPoint("RIGHT", self.root, "CENTER", -offset, 0)
-            self.hornLeft:Show()
-
-            self.hornRight:SetSize(aw, ah)
-            self.hornRight:ClearAllPoints()
-            self.hornRight:SetPoint("LEFT", self.root, "CENTER", offset, 0)
-            self.hornRight:Show()
-
-            self.roarLeft:SetSize(aw, ah)
-            self.roarLeft:ClearAllPoints()
-            self.roarLeft:SetPoint("RIGHT", self.root, "CENTER", -offset, 0)
-            self.roarLeft:Show()
-
-            self.roarRight:SetSize(aw, ah)
-            self.roarRight:ClearAllPoints()
-            self.roarRight:SetPoint("LEFT", self.root, "CENTER", offset, 0)
-            self.roarRight:Show()
-        else
-            self.hornLeft:Hide()
-            self.hornRight:Hide()
-            self.roarLeft:Hide()
-            self.roarRight:Hide()
-        end
-    end
-
-    if db.showRageArc then
-        self.rageArc:Show()
-        self.rageArc:SetGeometry(R, 18)
-        if state.spec == "Protection" and C.IsSpellKnownByName("Shield Block") then
-            self.rageArc:SetPipCount(state.shieldBlockMaxCharges)
-            self.rageArc:SetPipsShown(true)
-        elseif state.spec == "Fury" and (state.hasFlurry or HUD.testMode) then
-            self.rageArc:SetPipCount(3)
-            self.rageArc:SetPipsShown(true)
-        else
-            self.rageArc:SetPipCount(0)
-            self.rageArc:SetPipsShown(false)
-        end
+    -- Edge-aligned spikes & shockwave layers (no top crest!)
+    local artOn = (JimJimHUDDB.showClassDesign ~= false) and (db.showClassArt ~= false) and (db.animations ~= "OFF")
+    if artOn then
+        local sc = (JimJimHUDDB.arcRadius or 155) / 155.0
+        local aw, ah, off = 256 * sc, 512 * sc, 105 * sc
+        self.hornLeft:SetSize(aw, ah); self.hornLeft:ClearAllPoints(); self.hornLeft:SetPoint("RIGHT", self.root, "CENTER", -off, 0); self.hornLeft:Show()
+        self.hornRight:SetSize(aw, ah); self.hornRight:ClearAllPoints(); self.hornRight:SetPoint("LEFT", self.root, "CENTER", off, 0); self.hornRight:Show()
+        self.roarLeft:SetSize(aw, ah); self.roarLeft:ClearAllPoints(); self.roarLeft:SetPoint("RIGHT", self.root, "CENTER", -off, 0); self.roarLeft:Show()
+        self.roarRight:SetSize(aw, ah); self.roarRight:ClearAllPoints(); self.roarRight:SetPoint("LEFT", self.root, "CENTER", off, 0); self.roarRight:Show()
     else
-        self.rageArc:Hide()
+        self.hornLeft:Hide(); self.hornRight:Hide(); self.roarLeft:Hide(); self.roarRight:Hide()
     end
 
-    if db.showSwingArc then
-        self.swingArc:Show()
-        self.swingArc:SetGeometry(R, 18)
-    else
-        self.swingArc:Hide()
-    end
-
-    if db.showSwingArc and db.showOffhandArc and (state.hasOffhandWeapon or (HUD.testMode and state.spec == "Fury")) then
-        self.offhandArc:Show()
-        self.offhandArc:SetGeometry(math.max(95, R - 21), 7)
-    else
-        self.offhandArc:Hide()
-    end
-
-    -- Guard secure button show/hide/reposition during combat lockdown
-    if InCombatLockdown() then
-        self.pendingLayout = true
-        return
-    end
-    self.pendingLayout = false
-
-    -- Arc cap medallions
-    local topL = math.rad(134)
-    self.dumpBtn:ClearAllPoints()
-    self.dumpBtn:SetPoint("CENTER", self.root, "CENTER", (R + 2) * math.cos(topL), (R + 2) * math.sin(topL) + 12)
-    if db.showRageArc and #state.knownDumps > 0 then self.dumpBtn:Show() else self.dumpBtn:Hide() end
-
-    local topR = math.rad(46)
-    self.rightCapBtn:ClearAllPoints()
-    self.rightCapBtn:SetPoint("CENTER", self.root, "CENTER", (R + 2) * math.cos(topR), (R + 2) * math.sin(topR) + 12)
-    if db.showSwingArc then self.rightCapBtn:Show() else self.rightCapBtn:Hide() end
-
-    -- Top-Center Stance & Battle Shout Crown (Battle Shout centerpiece flanked by Stances + Rage Gen!)
-    if db.showStanceDock ~= false then
-        if state.battleShout then
-            self.shoutBtn:ClearAllPoints()
-            self.shoutBtn:SetPoint("TOP", self.root, "TOP", 0, -21)
-            self.shoutBtn:Show()
-        else
-            self.shoutBtn:Hide()
-        end
-
-        local stanceCount = #state.knownStances
-        for i = 1, 3 do
-            local sbBtn = self.stanceButtons[i]
-            if i <= stanceCount then
-                sbBtn:ClearAllPoints()
-                sbBtn:SetPoint("TOP", self.root, "TOP", -42 - ((stanceCount - i) * 34), -25)
-                sbBtn:Show()
-            else
-                sbBtn:Hide()
-            end
-        end
-
-        if state.rageGenSpell then
-            self.rageGenBtn:ClearAllPoints()
-            self.rageGenBtn:SetPoint("TOP", self.root, "TOP", 42, -25)
-            self.rageGenBtn:Show()
-        else
-            self.rageGenBtn:Hide()
-        end
-    else
-        for i = 1, 3 do self.stanceButtons[i]:Hide() end
-        self.shoutBtn:Hide()
-        self.rageGenBtn:Hide()
-    end
-
-    -- Reactive Proc Row (docked safely below center, above bottom cooldown crescent)
-    local numReact = (db.showReactiveRow ~= false) and #state.knownReactives or 0
-    local rSpacing = 40
-    local rStartX = -((numReact - 1) * rSpacing) * 0.5
-    local cdRadius = math.max(115, R - 6)
-    for i = 1, 4 do
-        local btn = self.reactiveButtons[i]
-        if i <= numReact then
-            btn:ClearAllPoints()
-            btn:SetPoint("CENTER", self.root, "CENTER", rStartX + (i - 1) * rSpacing, -(cdRadius - 18))
-            btn:Show()
-        else
-            btn:Hide()
-        end
-    end
-
-    -- Bottom curved cooldown crescent (only known spells!)
-    local numCD = (db.showCooldownRow ~= false) and #state.cdSpells or 0
-    for i = 1, 7 do
-        local btn = self.cdButtons[i]
-        if i <= numCD then
-            local sp = state.cdSpells[i]
-            local spanDeg = math.min(72, (numCD - 1) * 14)
-            local t = (numCD == 1) and 0.5 or (i - 1) / (numCD - 1)
-            local deg = -90 - (spanDeg * 0.5) + spanDeg * t
-            local rad = math.rad(deg)
-            btn:ClearAllPoints()
-            btn:SetPoint("CENTER", self.root, "CENTER", cdRadius * math.cos(rad), cdRadius * math.sin(rad) - 24)
-            btn:SetIcon(sp.icon)
-            btn:SetSpellAction(sp.name, sp.spellID, nil)
-            btn.tooltipTitle = sp.name
-            btn.tooltipHint = "Left-click: Cast " .. sp.name
-            btn:Show()
-        else
-            btn:Hide()
-        end
-    end
+    self.swapBtn:SetShown(db.showSwapBtn ~= false)
 end
 
-function W:BindInteractiveButtons()
-    local cdb = GetCharDB()
-
-    -- Top-left cap: Primary Rage Dump (Heroic Strike / Cleave)
-    local dumpSpell = FindEntry(state.knownDumps, cdb.preferredDump)
-    if dumpSpell then
-        self.dumpBtn:SetIcon(dumpSpell.icon)
-        self.dumpBtn:SetSpellAction(dumpSpell.name, dumpSpell.spellID, function(anchorBtn)
-            self.flyout:Open(anchorBtn, "Select Rage Dump", state.knownDumps, cdb.preferredDump, function(item)
-                cdb.preferredDump = item.name
-                self:BindInteractiveButtons()
-                if HUD.Options then HUD.Options:Refresh() end
-            end)
-        end)
-        self.dumpBtn.tooltipTitle = dumpSpell.name
-        self.dumpBtn.tooltipHint = "Left-click: Queue  |  Right-click: Switch HS / Cleave"
-    else
-        self.dumpBtn:SetSpellAction(nil, nil, nil)
-    end
-
-    -- Top-right cap: Equipped Main-Hand weapon icon (swaps to cast icon while casting)
-    local mhTex = GetInventoryItemTexture and GetInventoryItemTexture("player", 16)
-    self.rightCapDefaultIcon = (mhTex and not C.IsSecret(mhTex)) and mhTex or "Interface\\Icons\\INV_Sword_04"
-    self.rightCapBtn:SetIcon(self.rightCapDefaultIcon)
-    self.rightCapBtn:SetSpellAction(nil, nil, nil)
-    self.rightCapBtn.tooltipTitle = "Swing Timer & Cast Bar"
-    self.rightCapBtn.tooltipHint = "Synced to PLAYER_SWING. Highlights orange when HS/Cleave is queued."
-
-    -- Top-Center Stance buttons
-    for i = 1, 3 do
-        local st = state.knownStances[i]
-        local btn = self.stanceButtons[i]
-        if st then
-            btn:SetIcon(st.icon)
-            btn:SetSpellAction(st.name, st.spellID, nil)
-            btn.tooltipTitle = st.name
-            btn.tooltipHint = "Left-click: Shift to " .. st.name
-        else
-            btn:SetSpellAction(nil, nil, nil)
-        end
-    end
-
-    -- Battle Shout button
-    if state.battleShout then
-        self.shoutBtn:SetIcon(state.battleShout.icon)
-        self.shoutBtn:SetSpellAction(state.battleShout.name, state.battleShout.spellID, nil)
-        self.shoutBtn.tooltipTitle = "Battle Shout"
-        self.shoutBtn.tooltipHint = "Left-click: Cast Battle Shout"
-    else
-        self.shoutBtn:SetSpellAction(nil, nil, nil)
-    end
-
-    -- Bloodrage / Berserker Rage quick button
-    if state.rageGenSpell then
-        self.rageGenBtn:SetIcon(state.rageGenSpell.icon)
-        self.rageGenBtn:SetSpellAction(state.rageGenSpell.name, state.rageGenSpell.spellID, nil)
-        self.rageGenBtn.tooltipTitle = state.rageGenSpell.name
-        self.rageGenBtn.tooltipHint = "Left-click: Cast " .. state.rageGenSpell.name
-    else
-        self.rageGenBtn:SetSpellAction(nil, nil, nil)
-    end
-
-    -- Reactive proc buttons
-    for i = 1, 4 do
-        local rDef = state.knownReactives[i]
-        local btn = self.reactiveButtons[i]
-        if rDef then
-            btn:SetIcon(rDef.icon)
-            btn:SetSpellAction(rDef.name, rDef.spellID, nil)
-            btn:SetRingColor(rDef.color[1], rDef.color[2], rDef.color[3], 1.0)
-            btn.tooltipTitle = rDef.name
-            btn.tooltipHint = rDef.reqStance and ("Requires " .. rDef.reqStance) or ("Left-click: Cast " .. rDef.name)
-        else
-            btn:SetSpellAction(nil, nil, nil)
-        end
-    end
+function W:IsIdle()
+    if HUD.testMode or state.editShown then return false end
+    if state.roarStart > 0 and (GetTime() - state.roarStart) < state.roarDur then return false end
+    if state.sbActive or state.ssActive or state.racialActive then return false end
+    return true
 end
 
--- =========================================================================
--- Callbacks from Core
--- =========================================================================
-function W:OnSpecChanged()
-    state.spec = SD.GetEffectiveSpec()
-    RefreshKnownSpells()
-    self:BindInteractiveButtons()
-    self:ApplyLayout()
-end
-
-function W:OnSpellsOrTalentsChanged()
-    state.spec = SD.GetEffectiveSpec()
-    RefreshKnownSpells()
-    self:BindInteractiveButtons()
-    self:ApplyLayout()
-end
-
-function W:OnCombatChanged(inCombat)
-    if not inCombat then
-        state.inMeleeSwing = false
-        state.queuedSpell = nil
-        if self.pendingLayout then
-            self:ApplyLayout()
-        end
-        SyncBuffsOutOfCombat()
-    else
-        RefreshWeaponSpeed()
-        SyncRage()
-    end
-end
-
-function W:OnTestModeChanged()
-    self:ApplyLayout()
-    if not HUD.testMode then
-        self.alertBanner:Hide()
-        self.dumpBtn:SetPulse(false)
-        self.rightCapBtn:SetPulse(false)
-        self.shoutBtn:SetPulse(false)
-        for i = 1, 4 do self.reactiveButtons[i]:SetPulse(false) end
-        SyncBuffsOutOfCombat()
-    end
-end
-
-local function SetAlert(self, key, text, r, g, b, withSound)
-    if not key or not text then
-        self.alertBanner:Hide()
-        state.lastAlertKey = nil
-        return
-    end
-    self.alertBanner.text:SetText(text)
-    if self.alertBanner.SetBackdropBorderColor then
-        self.alertBanner:SetBackdropBorderColor(r, g, b, 0.95)
-    end
-    self.alertBanner:Show()
-    if withSound and key ~= state.lastAlertKey then
-        local now = GetTime()
-        if (now - state.lastSoundTime) > 4.0 then
-            state.lastSoundTime = now
-            C.PlayAlertSound()
-        end
-    end
-    state.lastAlertKey = key
-end
-
--- =========================================================================
--- Live Update Loop
--- =========================================================================
 function W:OnUpdate(elapsed)
     if not self.root then return end
     local db = GetDB()
     local now = GetTime()
+    SyncRage()
 
-    -- Expire timed states cleanly
-    if state.hasBattleShout and state.shoutExpires > 0 and now >= state.shoutExpires then
-        state.hasBattleShout = false
-    end
-    if state.shieldBlockActive and state.shieldBlockExpires > 0 and now >= state.shieldBlockExpires then
-        state.shieldBlockActive = false
-        state.shieldBlockCharges = 0
-    end
-    if state.castActive and state.castEnd > 0 and now >= state.castEnd then
-        state.castActive = false
-        state.castIsChannel = false
-        state.castName = nil
-        state.castIcon = nil
-        HUD:SetCasting(false)
+    if HUD.inCombat then
+        state.lastCMScan = state.lastCMScan + elapsed
+        if state.lastCMScan >= 0.12 then state.lastCMScan = 0; SyncCombatTracked(now) end
+    else
+        state.lastPartyScan = state.lastPartyScan + elapsed
+        if state.lastPartyScan >= 3.0 then state.lastPartyScan = 0; ScanPartyShout() end
     end
 
-    -- Detect queued next-melee swing (Heroic Strike / Cleave)
-    if db.showQueueHighlight ~= false then
-        if C.IsCurrentSpell("Heroic Strike") then
-            state.queuedSpell = "Heroic Strike"
-        elseif C.IsCurrentSpell("Cleave") then
-            state.queuedSpell = "Cleave"
+    -- 1. Left Spec Arc + Ghost Arc + Thin Inner Racial Arc
+    if db.showSpecArc then
+        local roleTank = self:IsTankRole()
+        if HUD.testMode or state.editShown then
+            if roleTank then
+                self.specArc:SetSpecMode(2, 0.86, 0.88, 0.94)
+                self.specArc:SetState(true, 0.72, 1, "1 block")
+            elseif state.spec == "Arms" then
+                self.specArc:SetSpecMode(5, 1.00, 0.82, 0.24)
+                self.specArc:SetState(true, 0.80, 4, "4 strikes")
+            else
+                self.specArc:SetSpecMode(1, 0.92, 0.22, 0.18)
+                self.specArc:SetState(true, 0.65, 1, "Enrage")
+            end
+            if db.showRacialArc and state.racialDef then
+                self.specArc:SetRacialState(true, 0.65, math.ceil(state.racialDef.dur * 0.65), state.racialDef.name, state.racialDef.color[1], state.racialDef.color[2], state.racialDef.color[3])
+            end
+            self.specArc:Show()
+        elseif roleTank and state.sbActive and state.sbEnd > now then
+            self.specArc:SetSpecMode(2, 0.86, 0.88, 0.94)
+            self.specArc:SetState(true, (state.sbEnd - now) / 7, state.sbCharges, state.sbCharges .. (state.sbCharges == 1 and " block" or " blocks"))
+            self.specArc:Show()
+            if HUD.inCombat and HUD.RunReport then HUD.RunReport:AddUptime("shieldBlockUp", elapsed) end
+        elseif state.spec == "Arms" and state.ssActive and state.ssEnd > now then
+            self.specArc:SetSpecMode(5, 1.00, 0.82, 0.24)
+            self.specArc:SetState(true, (state.ssEnd - now) / 20, state.ssCharges, state.ssCharges .. " left")
+            self.specArc:Show()
+        elseif state.spec == "Fury" and ((state.dwActive and state.dwEnd > now) or (state.enrageActive and state.enrageEnd > now)) then
+            local eEnd = state.dwActive and state.dwEnd or state.enrageEnd
+            local eDur = state.dwActive and 30 or 12
+            self.specArc:SetSpecMode(1, 0.94, 0.24, 0.20)
+            self.specArc:SetState(true, (eEnd - now) / eDur, 1, state.dwActive and "Death Wish" or "Enrage")
+            self.specArc:Show()
+        elseif db.showGhostArcs and HUD.inCombat then
+            local gSpell = roleTank and "Shield Block" or (state.spec == "Arms" and "Sweeping Strikes" or "Death Wish")
+            local known = C.IsSpellKnownByName(gSpell)
+            local onCD = known and C.ApplySpellCooldown(nil, nil, known.spellID)
+            if known and not onCD then
+                local gr, gg, gb = roleTank and 0.86 or 1.0, roleTank and 0.88 or 0.78, roleTank and 0.94 or 0.24
+                self.specArc:SetSpecMode(roleTank and 2 or (state.spec == "Arms" and 5 or 1), gr, gg, gb)
+                self.specArc:SetGhostMode(true, gr, gg, gb, "ready")
+                self.specArc:Show()
+            else
+                self.specArc:Hide()
+            end
         else
-            state.queuedSpell = nil
+            self.specArc:Hide()
+        end
+
+        if not (HUD.testMode or state.editShown) then
+            if db.showRacialArc and state.racialActive and state.racialEnd > now then
+                self.specArc:SetRacialState(true, (state.racialEnd - now) / state.racialDur, state.racialEnd - now, state.racialName, state.racialColor[1], state.racialColor[2], state.racialColor[3])
+                self.specArc:Show()
+            else
+                self.specArc:SetRacialState(false)
+            end
+        end
+        self.specArc:UpdateAnimation(elapsed)
+    else
+        self.specArc:Hide()
+    end
+
+    -- 2. Battle Shout Centerpiece
+    if db.showShout then
+        local rem = state.shoutActive and math.max(0, state.shoutEnd - now) or 0
+        if rem > 0 or HUD.testMode or state.editShown then
+            if rem > 0 and HUD.inCombat and HUD.RunReport then HUD.RunReport:AddUptime("battleShoutUp", elapsed) end
+            local rShow = (HUD.testMode or state.editShown) and 112 or rem
+            self.shoutFrame.icon:SetDesaturated(false)
+            self.shoutFrame.timer:SetText(string.format("%d:%02d", math.floor(rShow / 60), math.floor(rShow % 60)))
+            self.shoutFrame.timer:SetTextColor(rShow <= (db.shoutWarnSec or 15) and 1 or 0.34, rShow <= (db.shoutWarnSec or 15) and 0.34 or 0.92, rShow <= (db.shoutWarnSec or 15) and 0.24 or 0.44)
+        else
+            self.shoutFrame.icon:SetDesaturated(true)
+            self.shoutFrame.timer:SetText(HUD.inCombat and "SHOUT!" or "")
+            self.shoutFrame.timer:SetTextColor(1, 0.30, 0.22)
+        end
+        self.shoutFrame.kb:SetText(db.showKeybinds and C.FindSpellKeybind("Battle Shout") or "")
+        if #state.shoutMissingNames > 0 and not HUD.inCombat then
+            self.shoutFrame.missing:SetText("Missing: " .. table.concat(state.shoutMissingNames, ", "))
+        else
+            self.shoutFrame.missing:SetText("")
+        end
+        self.shoutFrame:Show()
+    else
+        self.shoutFrame:Hide()
+    end
+
+    -- 3. Reactive Procs with keybinds & wrong-stance cues
+    if db.showProcs then
+        local xIdx = 0
+        for _, pf in ipairs(self.procIcons) do
+            local pd = pf.def
+            local showIt = false
+            local cueTxt = ""
+            if HUD.testMode or state.editShown then
+                showIt = (xIdx < 3)
+                cueTxt = (pd.name == "Overpower") and "Battle!" or pd.name
+            else
+                local known = C.IsSpellKnownByName(pd.name)
+                if known then
+                    local onCD = C.ApplySpellCooldown(nil, nil, known.spellID)
+                    local usable = C.IsSpellUsable(known.spellID)
+                    if usable and not onCD then
+                        showIt = true
+                        if pd.reqStance and state.activeStance ~= pd.reqStance then
+                            cueTxt = "|cffffd24c" .. (pd.cue or "") .. "|r"
+                        elseif pd.badStance and state.activeStance == pd.badStance then
+                            cueTxt = "|cffff6655" .. (pd.cue or "") .. "|r"
+                        else
+                            cueTxt = pd.name
+                        end
+                    end
+                end
+            end
+            if showIt then
+                pf:ClearAllPoints(); pf:SetPoint("LEFT", self.procRoot, "LEFT", xIdx * 44, 0)
+                pf.kb:SetText(db.showKeybinds and C.FindSpellKeybind(pd.name) or "")
+                pf.cue:SetText(cueTxt)
+                pf:Show()
+                xIdx = xIdx + 1
+            else
+                pf:Hide()
+            end
+        end
+        self.procRoot:Show()
+    else
+        self.procRoot:Hide()
+    end
+
+    -- 4. Per-Mob Debuff Timer Bars (tenths & pulse under 3s!)
+    if db.showDebuffs then
+        for _, b in ipairs(self.debuffBars) do b:Hide() end
+        local tGUID = C.GetUnitGUIDSafe("target")
+        local mobMap = (tGUID and state.mobTimers[tGUID]) or nil
+        if HUD.testMode or state.editShown then
+            self.debuffRoot.header:SetText("Defias Taskmaster")
+            local demos = { { n = "Sunder Armor x5", r = 24, d = 30, c = DEBUFF_DEFS[1] }, { n = "Demoralizing Shout", r = 31, d = 45, c = DEBUFF_DEFS[2] }, { n = "Thunder Clap", r = 2.4, d = 30, c = DEBUFF_DEFS[3] } }
+            for i, dm in ipairs(demos) do
+                local b = self.debuffBars[i]
+                b:SetStatusBarColor(dm.c.color[1], dm.c.color[2], dm.c.color[3], 0.92)
+                b:SetValue(dm.r / dm.d); b.icon:SetTexture(dm.c.icon); b.name:SetText(dm.n)
+                b.time:SetText(dm.r < 3 and string.format("%.1f", dm.r) or tostring(math.ceil(dm.r)))
+                b:Show()
+            end
+            self.debuffRoot:Show()
+        elseif mobMap then
+            local idx = 0
+            self.debuffRoot.header:SetText(C.GetUnitNameSafe("target") or "")
+            for _, d in ipairs(DEBUFF_DEFS) do
+                local info = mobMap[d.name]
+                if info and info.endTime > now and idx < 5 then
+                    idx = idx + 1
+                    local rem = info.endTime - now
+                    local b = self.debuffBars[idx]
+                    b:SetStatusBarColor(d.color[1], d.color[2], d.color[3], rem < 3 and (0.55 + 0.45 * math.abs(math.sin(now * 9))) or 0.92)
+                    b:SetValue(rem / info.dur); b.icon:SetTexture(d.icon)
+                    b.name:SetText(d.name == "Sunder Armor" and (d.name .. " x" .. (info.stacks or 1)) or d.name)
+                    b.time:SetText(rem < 3 and string.format("%.1f", rem) or tostring(math.ceil(rem)))
+                    b:Show()
+                    if HUD.inCombat and HUD.RunReport then
+                        if d.name == "Demoralizing Shout" then HUD.RunReport:AddUptime("demoUp", elapsed)
+                        elseif d.name == "Thunder Clap" then HUD.RunReport:AddUptime("clapUp", elapsed) end
+                    end
+                end
+            end
+            self.debuffRoot:SetShown(idx > 0)
+        else
+            self.debuffRoot:Hide()
         end
     else
-        state.queuedSpell = nil
+        self.debuffRoot:Hide()
     end
 
-    local alertKey, alertText, ar, ag, ab, alertSound
-    local rageThreshold = db.rageDumpThreshold or 60
-    -- Refresh Rage every frame so combat secret values stay fluid
-    SyncRage()
-    local ragePct = state.rageIsSecret and 0.65 or math.min(1, math.max(0, state.rage / state.maxRage))
-    local highRageSignal = false
+    -- 5. Up Now Active Buff Row
+    if db.showUpNow then
+        local idx = 0
+        for _, u in ipairs(UP_NOW_DEFS) do
+            local endT = state.upNowEnd[u.name]
+            local active = (endT and endT > now) or ((HUD.testMode or state.editShown) and idx < 2)
+            if active and idx < 4 then
+                idx = idx + 1
+                local uf = self.upIcons[idx]
+                uf.icon:SetTexture(u.icon)
+                uf.time:SetText(tostring(math.ceil((endT and endT > now) and (endT - now) or (u.dur * 0.6))))
+                uf:Show()
+            end
+        end
+        for j = idx + 1, 4 do self.upIcons[j]:Hide() end
+        self.upRoot:SetShown(idx > 0)
+    else
+        self.upRoot:Hide()
+    end
 
-    -- 1. Left Arc: Live Rage Gauge (uses native C++ masked StatusBar when secret in combat!)
-    if db.showRageArc then
-        if state.rageIsSecret then
-            -- Combat-safe proxy: light up simmering red glow if any Rage spender is usable right now
-            for _, sName in ipairs({ "Mortal Strike", "Bloodthirst", "Shield Slam", "Whirlwind", "Cleave", "Heroic Strike" }) do
-                if C.IsSpellKnownByName(sName) and C.IsSpellUsable(sName) then
-                    highRageSignal = true
-                    break
+    -- 6. Compact Secret-Safe Rage Bar + Stance-Swapping Cooldown Bar + Trinkets/Potions/Healthstone
+    local highRage = false
+    if db.showRageBar then
+        if state.rageSecret then
+            self.rageBar:SetMinMaxValues(0, state.rawMaxRage)
+            pcall(self.rageBar.SetValue, self.rageBar, state.rawRage)
+            pcall(self.rageBar.text.SetFormattedText, self.rageBar.text, "%d", state.rawRage)
+            for _, sName in ipairs({ "Mortal Strike", "Bloodthirst", "Shield Slam", "Whirlwind", "Heroic Strike" }) do
+                if C.IsSpellKnownByName(sName) and C.IsSpellUsable(sName) then highRage = true; break end
+            end
+            self.rageBar.dump:SetText(highRage and "DUMP!" or "")
+        else
+            local rVal = (HUD.testMode or state.editShown) and 65 or state.rage
+            self.rageBar:SetMinMaxValues(0, state.maxRage)
+            self.rageBar:SetValue(rVal)
+            self.rageBar.text:SetText(tostring(rVal))
+            highRage = rVal >= (db.rageDumpAt or 60)
+            self.rageBar.dump:SetText(highRage and "HS!" or "")
+            if rVal >= 100 and HUD.inCombat and HUD.RunReport then
+                HUD.RunReport:AddUptime("rageWastedSec", elapsed)
+            end
+        end
+        self.rageBar:Show()
+    else
+        self.rageBar:Hide()
+    end
+
+    if db.showStanceBar then
+        local spList = STANCE_BARS[state.activeStance] or STANCE_BARS["Battle Stance"]
+        local slotIdx = 0
+        for _, spName in ipairs(spList) do
+            local known = C.IsSpellKnownByName(spName)
+            if known and slotIdx < 7 then
+                slotIdx = slotIdx + 1
+                local sf = self.barSlots[slotIdx]
+                sf.icon:SetTexture(known.icon)
+                local onCD = C.ApplySpellCooldown(sf.cooldown, sf.cdText, known.spellID)
+                sf.icon:SetDesaturated(onCD and true or false)
+                sf.kb:SetText(db.showKeybinds and C.FindSpellKeybind(spName) or "")
+                sf.count:SetText("")
+                sf:Show()
+            end
+        end
+        if db.showConsumables then
+            state.lastBagScan = state.lastBagScan + elapsed
+            if state.lastBagScan >= 1.5 then state.lastBagScan = 0; ScanBags() end
+            for _, tSlot in ipairs({ 13, 14 }) do
+                local tex = GetInventoryItemTexture and GetInventoryItemTexture("player", tSlot)
+                if tex and not C.IsSecret(tex) and slotIdx < 10 then
+                    slotIdx = slotIdx + 1
+                    local sf = self.barSlots[slotIdx]
+                    sf.icon:SetTexture(tex); sf.kb:SetText(""); sf.count:SetText(""); sf.cdText:SetText(""); sf:Show()
                 end
             end
-            local rr, rg, rb = THEME.bloodHot[1], THEME.bloodHot[2], THEME.bloodHot[3]
-            if highRageSignal and HUD.inCombat then
-                rr, rg, rb = THEME.molten[1], THEME.molten[2], THEME.molten[3]
+            if state.potionInfo and slotIdx < 10 then
+                slotIdx = slotIdx + 1
+                local sf = self.barSlots[slotIdx]
+                sf.icon:SetTexture(state.potionInfo.icon); sf.count:SetText(tostring(state.potionInfo.count)); sf.kb:SetText(""); sf.cdText:SetText(""); sf:Show()
             end
-            self.rageArc:SetNativeSecretValue(state.rawRage, state.rawMaxRage, rr, rg, rb)
-            self.rageArc:SetPulse(HUD.inCombat and highRageSignal, THEME.bloodHot[1], THEME.bloodHot[2], THEME.bloodHot[3], 0.85)
-            local okFmt = pcall(self.rageArc.valueText.SetFormattedText, self.rageArc.valueText, "%d", state.rawRage)
-            if not okFmt then pcall(self.rageArc.valueText.SetText, self.rageArc.valueText, state.rawRage) end
-            self.rageArc.labelText:SetText("RAGE")
-        else
-            self.rageArc:SetNativeMode(false)
-            self.rageArc:SetValue(ragePct)
-            if state.rage >= rageThreshold then
-                highRageSignal = true
-                self.rageArc:SetColor(THEME.molten[1], THEME.molten[2], THEME.molten[3], THEME.forge[1], THEME.forge[2], THEME.forge[3])
-                self.rageArc:SetPulse(HUD.inCombat, THEME.forge[1], THEME.forge[2], THEME.forge[3], 0.85)
-                self.rageArc.valueText:SetText(string.format("%d", state.rage))
-                self.rageArc.labelText:SetText(HUD.inCombat and "DUMP!" or "")
-                if HUD.inCombat and db.alertHighRage and not alertKey then
-                    alertKey, alertText, ar, ag, ab = "high_rage", string.format("HIGH RAGE (%d) — DUMP!", state.rage), 1.0, 0.56, 0.14
-                end
-            elseif state.rage > 0 then
-                self.rageArc:SetColor(THEME.crimson[1], THEME.crimson[2], THEME.crimson[3], THEME.bloodHot[1], THEME.bloodHot[2], THEME.bloodHot[3])
-                self.rageArc:SetPulse(false)
-                self.rageArc.valueText:SetText(string.format("%d", state.rage))
-                self.rageArc.labelText:SetText("RAGE")
-            else
-                self.rageArc:SetPulse(false)
-                self.rageArc.valueText:SetText("")
-                self.rageArc.labelText:SetText("")
+            if state.hsInfo and slotIdx < 10 then
+                slotIdx = slotIdx + 1
+                local sf = self.barSlots[slotIdx]
+                sf.icon:SetTexture(state.hsInfo.icon); sf.count:SetText(tostring(state.hsInfo.count)); sf.kb:SetText(""); sf.cdText:SetText(""); sf:Show()
             end
         end
-
-        -- Inner pips: Shield Block (Prot) / Flurry (Fury)
-        if state.spec == "Protection" and C.IsSpellKnownByName("Shield Block") then
-            for i = 1, state.shieldBlockMaxCharges do
-                local active = state.shieldBlockActive and (i <= state.shieldBlockCharges)
-                self.rageArc:SetPipState(i, active, THEME.cobalt[1], THEME.cobalt[2], THEME.cobalt[3], active and state.shieldBlockCharges == 1)
-            end
-        elseif state.spec == "Fury" and state.hasFlurry then
-            for i = 1, 3 do
-                self.rageArc:SetPipState(i, i <= state.flurryCharges, THEME.crimson[1], THEME.crimson[2], THEME.crimson[3], false)
-            end
-        end
-
-        -- Top-left dump medallion visual state
-        local cdb = GetCharDB()
-        if state.queuedSpell then
-            self.dumpBtn:SetPulse(true, THEME.forge[1], THEME.forge[2], THEME.forge[3])
-            self.dumpBtn:SetRingColor(THEME.forge[1], THEME.forge[2], THEME.forge[3], 1.0)
-            self.dumpBtn:SetDesaturated(false, 1.0)
-            self.dumpBtn.labelText:SetText("|cffff9024QUEUE|r")
-        elseif cdb.preferredDump and highRageSignal and HUD.inCombat then
-            self.dumpBtn:SetPulse(true, THEME.molten[1], THEME.molten[2], THEME.molten[3])
-            self.dumpBtn:ResetRingColor()
-            self.dumpBtn:SetDesaturated(false, 1.0)
-            self.dumpBtn.labelText:SetText("")
-        else
-            self.dumpBtn:SetPulse(false)
-            self.dumpBtn:ResetRingColor()
-            local usable = cdb.preferredDump and C.IsSpellUsable(cdb.preferredDump) or false
-            self.dumpBtn:SetDesaturated(not usable, usable and 1.0 or 0.62)
-            self.dumpBtn.labelText:SetText("")
-        end
-        self.rageArc:UpdateAnimation(elapsed)
+        for j = slotIdx + 1, 10 do self.barSlots[j]:Hide() end
+        self.stanceLabel:SetText(state.activeStance)
+        self.barRoot:Show()
+    else
+        self.barRoot:Hide()
     end
 
-    -- 2. Right Arc: Cast/Channel Bar OR Server-Authoritative PLAYER_SWING
-    if db.showSwingArc then
-        if db.showCastBar ~= false and state.castActive and state.castEnd > state.castStart then
-            local dur = state.castEnd - state.castStart
-            local rem = math.max(0, state.castEnd - now)
-            local pct = state.castIsChannel and (rem / dur) or math.min(1, (now - state.castStart) / dur)
-            if state.castIsChannel then
-                self.swingArc:SetColor(0.48, 0.84, 1.00, 0.82, 0.94, 1.00)
-            else
-                self.swingArc:SetColor(THEME.forge[1], THEME.forge[2], THEME.forge[3], THEME.forgeHot[1], THEME.forgeHot[2], THEME.forgeHot[3])
-            end
-            self.swingArc:SetValue(pct)
-            self.swingArc:SetPulse(false)
-            self.swingArc.valueText:SetText(string.format("%.1fs", rem))
-            self.swingArc.labelText:SetText(state.castName and state.castName:sub(1, 10) or "CAST")
-            if state.castIcon then self.rightCapBtn:SetIcon(state.castIcon) end
-            self.rightCapBtn:SetDesaturated(false, 1.0)
-            self.rightCapBtn:SetPulse(true, THEME.forge[1], THEME.forge[2], THEME.forge[3])
-        else
-            if self.rightCapDefaultIcon then
-                self.rightCapBtn:SetIcon(self.rightCapDefaultIcon)
-            end
-            if state.swingLastEnd > now and (state.swingLastEnd - state.swingStart) > 0.05 then
-                local totalDur = state.swingLastEnd - state.swingStart
-                local swRem = math.max(0, state.swingLastEnd - now)
-                local swPct = math.min(1, math.max(0, (now - state.swingStart) / totalDur))
-                if state.queuedSpell then
-                    self.swingArc:SetColor(THEME.forge[1], THEME.forge[2], THEME.forge[3], THEME.forgeHot[1], THEME.forgeHot[2], THEME.forgeHot[3])
-                    self.swingArc:SetPulse(true, THEME.forge[1], THEME.forge[2], THEME.forge[3], 0.72)
-                    self.swingArc.labelText:SetText(state.queuedSpell == "Cleave" and "CLEAVE" or "HS QUEUED")
-                    self.rightCapBtn:SetPulse(true, THEME.forge[1], THEME.forge[2], THEME.forge[3])
-                else
-                    self.swingArc:SetColor(THEME.steel[1], THEME.steel[2], THEME.steel[3], THEME.swingHot[1], THEME.swingHot[2], THEME.swingHot[3])
-                    self.swingArc:SetPulse(false)
-                    self.swingArc.labelText:SetText("SWING")
-                    self.rightCapBtn:SetPulse(false)
-                end
-                self.swingArc:SetValue(swPct)
-                self.swingArc.valueText:SetText(string.format("%.1fs", swRem))
-                self.rightCapBtn:SetDesaturated(false, 1.0)
-            else
-                self.swingArc:SetValue(0)
-                self.swingArc:SetPulse(false)
-                self.swingArc.valueText:SetText("")
-                self.swingArc.labelText:SetText("")
-                self.rightCapBtn:SetDesaturated(false, 0.78)
-                self.rightCapBtn:SetPulse(false)
-            end
-        end
-        self.swingArc:UpdateAnimation(elapsed)
+    -- NO SHIELD! & Level-Up Trainer warning
+    if db.showNoShieldWarn and self:IsTankRole() and state.activeStance == "Defensive Stance" and not state.hasShield then
+        self.warnText:SetText("NO SHIELD!")
+    elseif state.trainerText and now < state.trainerUntil then
+        self.warnText:SetText(state.trainerText)
+    else
+        self.warnText:SetText("")
     end
 
-    -- 2b. Concentric Inner Off-Hand Dual-Wield Swing Arc
-    if self.offhandArc:IsShown() then
-        if state.ohSwingLastEnd > now and (state.ohSwingLastEnd - state.ohSwingStart) > 0.05 then
-            local ohDur = state.ohSwingLastEnd - state.ohSwingStart
-            local ohPct = math.min(1, math.max(0, (now - state.ohSwingStart) / ohDur))
-            self.offhandArc:SetValue(ohPct)
-        else
-            self.offhandArc:SetValue(0)
-        end
-    end
-
-    -- 3. Top-Center Stance Dock (live via stance bar!)
-    local activeStanceName = state.activeStance and state.activeStance.name or nil
-    for i = 1, #state.knownStances do
-        local st = state.knownStances[i]
-        local btn = self.stanceButtons[i]
-        if btn and btn:IsShown() then
-            if activeStanceName == st.name then
-                btn:SetDesaturated(false, 1.0)
-                btn:SetRingColor(st.color[1], st.color[2], st.color[3], 1.0)
-                btn:SetPulse(false)
-            else
-                btn:SetDesaturated(true, 0.52)
-                btn:SetRingColor(0.38, 0.40, 0.44, 0.85)
-                btn:SetPulse(false)
-            end
-        end
-    end
-
-    -- 4. Battle Shout Status Medallion
-    if state.battleShout and self.shoutBtn:IsShown() then
-        if state.hasBattleShout then
-            local sRem = math.max(0, state.shoutExpires - now)
-            self.shoutBtn:SetDesaturated(false, 1.0)
-            self.shoutBtn:ResetRingColor()
-            self.shoutBtn:SetPulse(sRem > 0 and sRem <= 15, THEME.bronze[1], THEME.bronze[2], THEME.bronze[3])
-            self.shoutBtn.labelText:SetText((sRem > 0 and sRem <= 30) and string.format("%ds", math.ceil(sRem)) or "")
-        else
-            self.shoutBtn:SetDesaturated(true, 0.55)
-            if db.alertMissingShout and HUD.inCombat then
-                self.shoutBtn:SetRingColor(THEME.crimson[1], THEME.crimson[2], THEME.crimson[3], 1.0)
-                self.shoutBtn:SetPulse(true, THEME.crimson[1], THEME.crimson[2], THEME.crimson[3])
-                self.shoutBtn.labelText:SetText("SHOUT")
-                if not alertKey then
-                    alertKey, alertText, ar, ag, ab = "no_shout", "BATTLE SHOUT MISSING!", 1.0, 0.34, 0.24
-                    alertSound = true
-                end
-            else
-                self.shoutBtn:ResetRingColor()
-                self.shoutBtn:SetPulse(false)
-                self.shoutBtn.labelText:SetText("")
-            end
-        end
-    end
-
-    -- Rage Generator quick button
-    if state.rageGenSpell and self.rageGenBtn:IsShown() then
-        local onCD = C.ApplySpellCooldown(self.rageGenBtn.cooldown, self.rageGenBtn.cdText, state.rageGenSpell.spellID or state.rageGenSpell.name)
-        self.rageGenBtn:SetDesaturated(onCD and true or false, onCD and 0.58 or 1.0)
-    end
-
-    -- 5. Reactive Proc Row (Overpower / Revenge / Execute / Victory Rush)
-    if db.showReactiveRow ~= false then
-        for i = 1, #state.knownReactives do
-            local rDef = state.knownReactives[i]
-            local btn = self.reactiveButtons[i]
-            if btn and btn:IsShown() then
-                local onCD = C.ApplySpellCooldown(btn.cooldown, btn.cdText, rDef.spellID or rDef.name)
-                local usable = C.IsSpellUsable(rDef.spellID or rDef.name)
-                local ready = (usable == true) and (not onCD)
-                local wasReady = state.lastReactiveReady[rDef.name]
-                state.lastReactiveReady[rDef.name] = ready
-                if ready then
-                    if not wasReady and HUD.inCombat then
-                        TriggerWarcryPulse(rDef.color[1], rDef.color[2], rDef.color[3], 0.75)
-                    end
-                    btn:SetAlpha(1.0)
-                    btn:SetDesaturated(false, 1.0)
-                    btn:SetPulse(true, rDef.color[1], rDef.color[2], rDef.color[3])
-                    if rDef.reqStance and activeStanceName and activeStanceName ~= rDef.reqStance then
-                        btn.labelText:SetText("|cffffd24c" .. rDef.stanceHint .. "|r")
-                    else
-                        btn.labelText:SetText("READY")
-                    end
-                    if db.alertProcs and not alertKey then
-                        alertKey = "proc_" .. rDef.short
-                        alertText = rDef.name:upper() .. " READY!"
-                        ar, ag, ab = rDef.color[1], rDef.color[2], rDef.color[3]
-                        alertSound = true
-                    end
-                else
-                    btn:SetAlpha(0.32)
-                    btn:SetDesaturated(true, 0.72)
-                    btn:SetPulse(false)
-                    btn.labelText:SetText("")
-                end
-                btn:UpdateAnimation(elapsed)
-            end
-        end
-    end
-
-    -- 6. Bottom Cooldown Crescent
-    for i = 1, #state.cdSpells do
-        local btn = self.cdButtons[i]
-        local sp = state.cdSpells[i]
-        if btn and btn:IsShown() and sp then
-            local onCD = C.ApplySpellCooldown(btn.cooldown, btn.cdText, sp.spellID or sp.name)
-            local usable, noRage = C.IsSpellUsable(sp.spellID or sp.name)
-            if onCD then
-                btn:SetDesaturated(true, 0.60)
-                btn:SetPulse(false)
-            elseif noRage then
-                btn:SetDesaturated(false, 0.68)
-                btn.icon:SetVertexColor(0.92, 0.44, 0.44)
-                btn:SetPulse(false)
-            elseif usable then
-                btn:SetDesaturated(false, 1.0)
-                btn.icon:SetVertexColor(1, 1, 1)
-                btn:SetPulse(false)
-            else
-                btn:SetDesaturated(true, 0.55)
-                btn.icon:SetVertexColor(1, 1, 1)
-                btn:SetPulse(false)
-            end
-            btn:UpdateAnimation(elapsed)
-        end
-    end
-
-    -- Dynamic Rage spike glow & expanding Warcry Shockwave shout animation (respects Design Opacity slider!)
-    if self.hornLeft and self.hornRight and self.roarLeft and self.roarRight and (JimJimHUDDB.showClassDesign ~= false) and (db.showClassArt ~= false) then
+    -- 7. Signature Warcry Shockwave & High-Rage Crimson Simmer Animations (KEPT!)
+    if self.hornLeft and self.roarLeft and (JimJimHUDDB.showClassDesign ~= false) and (db.showClassArt ~= false) and (db.animations ~= "OFF") then
         local R = JimJimHUDDB.arcRadius or 155
         local sc = R / 155.0
-        local offset = 105 * sc
+        local off = 105 * sc
         local dAlpha = (JimJimHUDDB and JimJimHUDDB.designAlpha) or 0.90
-        state.roarPhase = (state.roarPhase or 0) + elapsed * 4.5
-        local rHeat = 0.65 + 0.35 * ragePct
-        local hornAlpha = math.min(1.0, ((HUD.inCombat and 0.90 or 0.78) + 0.12 * ragePct) * dAlpha)
-        self.hornLeft:SetVertexColor(1.0, 0.88 - 0.16 * ragePct, 0.86 - 0.20 * ragePct)
-        self.hornRight:SetVertexColor(1.0, 0.88 - 0.16 * ragePct, 0.86 - 0.20 * ragePct)
-        self.hornLeft:SetAlpha(hornAlpha)
-        self.hornRight:SetAlpha(hornAlpha)
+        local animScale = (db.animations == "REDUCED") and 0.55 or 1.0
+        state.roarPhase = state.roarPhase + elapsed * 4.6
+        self.hornLeft:SetAlpha(math.min(1, (HUD.inCombat and 0.88 or 0.38) * dAlpha * animScale))
+        self.hornRight:SetAlpha(math.min(1, (HUD.inCombat and 0.88 or 0.38) * dAlpha * animScale))
 
-        local roarElapsed = now - (state.roarStart or 0)
-        if state.roarStart > 0 and roarElapsed >= 0 and roarElapsed < (state.roarDuration or 1.25) then
-            local p = roarElapsed / (state.roarDuration or 1.25)
-            local expand = 1.0 + 0.18 * p
+        local rAge = now - (state.roarStart or 0)
+        if state.roarStart > 0 and rAge >= 0 and rAge < state.roarDur then
+            local p = rAge / state.roarDur
+            local exp = 1.0 + 0.18 * p
             local drift = 18 * p * sc
-            local a = (1.0 - p) * 0.95 * dAlpha
+            local a = (1.0 - p) * 0.95 * dAlpha * animScale
             local rc = state.roarColor
-            self.roarLeft:SetSize(256 * sc * expand, 512 * sc * expand)
-            self.roarLeft:ClearAllPoints()
-            self.roarLeft:SetPoint("RIGHT", self.root, "CENTER", -offset - drift, 0)
-            self.roarLeft:SetVertexColor(rc[1], rc[2], rc[3])
-            self.roarLeft:SetAlpha(a)
-
-            self.roarRight:SetSize(256 * sc * expand, 512 * sc * expand)
-            self.roarRight:ClearAllPoints()
-            self.roarRight:SetPoint("LEFT", self.root, "CENTER", offset + drift, 0)
-            self.roarRight:SetVertexColor(rc[1], rc[2], rc[3])
-            self.roarRight:SetAlpha(a)
-        elseif HUD.inCombat and highRageSignal then
+            self.roarLeft:SetSize(256 * sc * exp, 512 * sc * exp); self.roarLeft:ClearAllPoints(); self.roarLeft:SetPoint("RIGHT", self.root, "CENTER", -off - drift, 0)
+            self.roarLeft:SetVertexColor(rc[1], rc[2], rc[3]); self.roarLeft:SetAlpha(a)
+            self.roarRight:SetSize(256 * sc * exp, 512 * sc * exp); self.roarRight:ClearAllPoints(); self.roarRight:SetPoint("LEFT", self.root, "CENTER", off + drift, 0)
+            self.roarRight:SetVertexColor(rc[1], rc[2], rc[3]); self.roarRight:SetAlpha(a)
+        elseif HUD.inCombat and highRage then
             local w = 0.5 + 0.5 * math.sin(state.roarPhase)
             local breath = 1.0 + 0.05 * w
-            local a = (0.38 + 0.44 * w) * dAlpha
-            self.roarLeft:SetSize(256 * sc * breath, 512 * sc * breath)
-            self.roarLeft:ClearAllPoints()
-            self.roarLeft:SetPoint("RIGHT", self.root, "CENTER", -offset, 0)
-            self.roarLeft:SetVertexColor(1.0, 0.16, 0.08)
-            self.roarLeft:SetAlpha(a)
-
-            self.roarRight:SetSize(256 * sc * breath, 512 * sc * breath)
-            self.roarRight:ClearAllPoints()
-            self.roarRight:SetPoint("LEFT", self.root, "CENTER", offset, 0)
-            self.roarRight:SetVertexColor(1.0, 0.16, 0.08)
-            self.roarRight:SetAlpha(a)
+            local a = (0.38 + 0.44 * w) * dAlpha * animScale
+            self.roarLeft:SetSize(256 * sc * breath, 512 * sc * breath); self.roarLeft:ClearAllPoints(); self.roarLeft:SetPoint("RIGHT", self.root, "CENTER", -off, 0)
+            self.roarLeft:SetVertexColor(1.0, 0.16, 0.08); self.roarLeft:SetAlpha(a)
+            self.roarRight:SetSize(256 * sc * breath, 512 * sc * breath); self.roarRight:ClearAllPoints(); self.roarRight:SetPoint("LEFT", self.root, "CENTER", off, 0)
+            self.roarRight:SetVertexColor(1.0, 0.16, 0.08); self.roarRight:SetAlpha(a)
         else
-            self.roarLeft:SetAlpha(0)
-            self.roarRight:SetAlpha(0)
+            self.roarLeft:SetAlpha(0); self.roarRight:SetAlpha(0)
         end
     end
-
-    self.dumpBtn:UpdateAnimation(elapsed)
-    self.rightCapBtn:UpdateAnimation(elapsed)
-    self.shoutBtn:UpdateAnimation(elapsed)
-    SetAlert(self, alertKey, alertText, ar or 1, ag or 0.3, ab or 0.2, alertSound)
 end
 
--- =========================================================================
--- Live Test / Preview Mode
--- =========================================================================
 function W:UpdateTestMode(t, elapsed)
-    local db = GetDB()
-    local spec = state.spec
-    local demoRage = math.floor(15 + 78 * (0.5 + 0.5 * math.sin(t * 0.85)))
-    local overDump = demoRage >= (db.rageDumpThreshold or 60)
+    if (t % 3.5) < elapsed then TriggerWarcryPulse(1.0, 0.30, 0.12, 1.25) end
+    self:OnUpdate(elapsed)
+end
 
-    if db.showRageArc then
-        self.rageArc:SetNativeMode(false)
-        self.rageArc:SetValue(demoRage / 100)
-        if overDump then
-            self.rageArc:SetColor(THEME.molten[1], THEME.molten[2], THEME.molten[3], THEME.forge[1], THEME.forge[2], THEME.forge[3])
-            self.rageArc:SetPulse(true, THEME.forge[1], THEME.forge[2], THEME.forge[3], 0.78)
-            self.rageArc.labelText:SetText("DUMP!")
-            self.dumpBtn:SetPulse(true, THEME.forge[1], THEME.forge[2], THEME.forge[3])
-        else
-            self.rageArc:SetColor(THEME.crimson[1], THEME.crimson[2], THEME.crimson[3], THEME.molten[1], THEME.molten[2], THEME.molten[3])
-            self.rageArc:SetPulse(false)
-            self.rageArc.labelText:SetText("RAGE")
-            self.dumpBtn:SetPulse(false)
-        end
-        self.rageArc.valueText:SetText(tostring(demoRage))
-        self.rageArc:UpdateAnimation(elapsed)
+function W:OnSpecChanged() state.spec = SD.GetEffectiveSpec(); self:ApplyLayout() end
+function W:OnSpellsOrTalentsChanged() state.spec = SD.GetEffectiveSpec(); RefreshShield(); self:ApplyLayout() end
+function W:OnCombatChanged(inCombat) if not inCombat then SyncOOCBuffs(); ScanPartyShout() end end
+function W:OnTestModeChanged() self:ApplyLayout() end
+
+function W:HandleSlashCommand(cmd, arg)
+    if cmd == "swap" then
+        arg = (arg or ""):lower()
+        if arg == "tank" or arg == "two" then self:SaveWeaponSet(arg)
+        else self:ToggleWeaponSwap() end
+        return true
     end
+    return false
+end
 
-    if db.showSwingArc then
-        local swPct = (t % 3.2) / 3.2
-        if overDump and db.showQueueHighlight ~= false then
-            self.swingArc:SetColor(THEME.forge[1], THEME.forge[2], THEME.forge[3], THEME.forgeHot[1], THEME.forgeHot[2], THEME.forgeHot[3])
-            self.swingArc:SetPulse(true, THEME.forge[1], THEME.forge[2], THEME.forge[3], 0.72)
-            self.swingArc.labelText:SetText("HS QUEUED")
-        else
-            self.swingArc:SetColor(THEME.steel[1], THEME.steel[2], THEME.steel[3], THEME.swingHot[1], THEME.swingHot[2], THEME.swingHot[3])
-            self.swingArc:SetPulse(false)
-            self.swingArc.labelText:SetText("SWING")
-        end
-        self.swingArc:SetValue(swPct)
-        self.swingArc.valueText:SetText(string.format("%.1fs", 3.2 * (1 - swPct)))
-        self.swingArc:UpdateAnimation(elapsed)
-    end
-
-    if self.offhandArc:IsShown() then
-        self.offhandArc:SetValue((t % 2.1) / 2.1)
-    end
-
-    if spec == "Protection" then
-        for i = 1, state.shieldBlockMaxCharges do
-            self.rageArc:SetPipState(i, true, THEME.cobalt[1], THEME.cobalt[2], THEME.cobalt[3], false)
-        end
-        SetAlert(self, "test_prot", "REVENGE READY!  (Preview)", THEME.cobalt[1], THEME.cobalt[2], THEME.cobalt[3], false)
-    elseif spec == "Fury" then
-        local fl = (math.floor(t) % 3) + 1
-        for i = 1, 3 do
-            self.rageArc:SetPipState(i, i <= fl, THEME.crimson[1], THEME.crimson[2], THEME.crimson[3], false)
-        end
-        SetAlert(self, "test_fury", "EXECUTE READY!  (Preview)", THEME.crimson[1], THEME.crimson[2], THEME.crimson[3], false)
+function W:BuildRunReportRows(summary, role)
+    local m = summary.metrics
+    local ct = math.max(1, m.combatTime or 1)
+    local shoutPct = math.min(100, math.floor((m.battleShoutUp or 0) / ct * 100 + 0.5))
+    if role == "TANK" then
+        local aggPct = (m.aggroTotal > 0) and math.floor(m.aggroHeld / m.aggroTotal * 100 + 0.5) or 100
+        local demoPct = math.min(100, math.floor((m.demoUp or 0) / ct * 100 + 0.5))
+        local clapPct = math.min(100, math.floor((m.clapUp or 0) / ct * 100 + 0.5))
+        local sbPct = math.min(100, math.floor((m.shieldBlockUp or 0) / ct * 100 + 0.5))
+        local waste = math.floor(m.rageWastedSec or 0)
+        return {
+            { label = "Holding aggro",       pct = aggPct,   valueText = aggPct .. "% of the time", note = string.format("%d times a mob got loose", m.aggroLost or 0) },
+            { label = "Battle Shout uptime", pct = shoutPct, valueText = shoutPct .. "%", note = shoutPct >= 95 and "never dropped" or "refresh before drop" },
+            { label = "Revenge",             pct = (m.revengeUsed or 0) > 0 and 86 or 50, valueText = (m.revengeUsed or 0) .. " used", note = "great threat per rage" },
+            { label = "Sunder Armor",        pct = summary.pullCount > 0 and math.min(100, math.floor((m.sunderPulls5 or 0) / summary.pullCount * 100)) or 80, valueText = string.format("5 stacks in %d/%d pulls", m.sunderPulls5 or 0, summary.pullCount or 0), note = "" },
+            { label = "Demo Shout uptime",   pct = demoPct,  valueText = demoPct .. "%", note = "" },
+            { label = "Thunder Clap uptime", pct = clapPct,  valueText = clapPct .. "%", note = clapPct < 80 and "re-clap sooner on big pulls" or "" },
+            { label = "Rage wasted",         pct = math.max(10, 100 - waste * 2), valueText = waste .. " seconds at 100", note = waste > 10 and "Heroic Strike more when capped" or "clean rage spending" },
+            { label = "Taunts",              pct = (m.tauntsFailed or 0) == 0 and 100 or 65, valueText = string.format("%d used, %d resisted", m.tauntsUsed or 0, m.tauntsFailed or 0), note = "" },
+            { label = "Shield Block",        pct = sbPct,    valueText = string.format("%d casts (%d%% up)", m.shieldBlockCasts or 0, sbPct), note = "" },
+            { label = "Big buttons",         pct = 90,       valueText = string.format("%d interrupts, Shield Wall x%d", m.interrupts or 0, m.shieldWall or 0), note = "" },
+        }
     else
-        SetAlert(self, "test_arms", "OVERPOWER READY!  (Preview)", THEME.bronze[1], THEME.bronze[2], THEME.bronze[3], false)
+        return {
+            { label = "Battle Shout uptime", pct = shoutPct, valueText = shoutPct .. "%", note = shoutPct >= 95 and "never dropped" or "keep it rolling" },
+            { label = "Overpower",           pct = (m.overpowerUsed or 0) > 0 and 88 or 55, valueText = (m.overpowerUsed or 0) .. " used", note = "free high-crit swings" },
+            { label = "Execute",             pct = (m.executeUsed or 0) > 0 and 90 or 60, valueText = (m.executeUsed or 0) .. " used", note = "sub-20% finishers" },
+            { label = "Rend",                pct = (m.rendUsed or 0) > 0 and 82 or 55, valueText = (m.rendUsed or 0) .. " used", note = "" },
+            { label = "Interrupts",          pct = (m.interrupts or 0) > 0 and 92 or 65, valueText = tostring(m.interrupts or 0), note = "Pummel / Shield Bash" },
+        }
     end
-
-    -- Fire a roaring Warcry shockwave pulse every 3.5s in Test Mode!
-    if self.roarLeft and self.roarRight and (JimJimHUDDB.showClassDesign ~= false) and (db.showClassArt ~= false) then
-        local R = JimJimHUDDB.arcRadius or 155
-        local sc = R / 155.0
-        local offset = 105 * sc
-        local dAlpha = (JimJimHUDDB and JimJimHUDDB.designAlpha) or 0.90
-        local p = (t % 3.5) / 1.35
-        if p <= 1.0 then
-            local expand = 1.0 + 0.18 * p
-            local drift = 18 * p * sc
-            local a = (1.0 - p) * 0.95 * dAlpha
-            self.roarLeft:SetSize(256 * sc * expand, 512 * sc * expand)
-            self.roarLeft:ClearAllPoints()
-            self.roarLeft:SetPoint("RIGHT", self.root, "CENTER", -offset - drift, 0)
-            self.roarLeft:SetVertexColor(1.0, 0.26, 0.12)
-            self.roarLeft:SetAlpha(a)
-
-            self.roarRight:SetSize(256 * sc * expand, 512 * sc * expand)
-            self.roarRight:ClearAllPoints()
-            self.roarRight:SetPoint("LEFT", self.root, "CENTER", offset + drift, 0)
-            self.roarRight:SetVertexColor(1.0, 0.26, 0.12)
-            self.roarRight:SetAlpha(a)
-        else
-            self.roarLeft:SetAlpha(0)
-            self.roarRight:SetAlpha(0)
-        end
-        self.hornLeft:SetAlpha(0.95 * dAlpha)
-        self.hornRight:SetAlpha(0.95 * dAlpha)
-    end
-
-    self.shoutBtn:SetDesaturated(false, 1.0)
-    self.shoutBtn:SetPulse(false)
-    self.dumpBtn:UpdateAnimation(elapsed)
-    self.rightCapBtn:UpdateAnimation(elapsed)
 end
 
--- =========================================================================
--- Warrior Options Tab (plugged into Options.lua Tab 3!)
--- =========================================================================
-local optWidgets = {}
-
-local function CycleDump()
-    if #state.knownDumps == 0 then return end
-    local cdb = GetCharDB()
-    local cur = cdb.preferredDump
-    local nextIdx = 1
-    for i, item in ipairs(state.knownDumps) do
-        if item.name == cur then
-            nextIdx = (i % #state.knownDumps) + 1
-            break
-        end
-    end
-    cdb.preferredDump = state.knownDumps[nextIdx].name
-    W:BindInteractiveButtons()
-    W:RefreshOptions()
-end
-
-function W:BuildOptionsPanel(panel, O)
+function W:BuildSidebarTabs(O)
     local db = GetDB()
-    O.CreateSectionHeader(panel, "Rage & Swing Arcs", 0, -4, 500)
+    O.AddTab("war_arcs", "Warrior Arcs", "Interface\\Icons\\Ability_Defend", function(p)
+        O.CreateSectionHeader(p, "Role & Spec Arc", 0, -4, 452)
+        O.CreateDropdown(p, "Role", "AUTO reads your shield & talents.", 0, -26, 214,
+            { { value = "AUTO", label = "Auto (Shield)" }, { value = "TANK", label = "Tank" }, { value = "DPS", label = "DPS" } },
+            function() return db.role end, function(v) db.role = v; W:ApplyLayout() end)
+        O.CreateDropdown(p, "Animations", "Warcry shout shockwaves & rage simmer.", 234, -26, 214,
+            { { value = "FULL", label = "Full" }, { value = "REDUCED", label = "Reduced" }, { value = "OFF", label = "Off" } },
+            function() return db.animations end, function(v) db.animations = v; W:ApplyLayout() end)
+        O.CreateToggle(p, "Show Spec Arc", "Prot: Shield Block (2), Arms: Sweeping Strikes (5), Fury: Enrage/DW.", 0, -54, 214, function() return db.showSpecArc end, function(v) db.showSpecArc = v end)
+        O.CreateToggle(p, "Ghost arcs", "Breathing outline when ability is ready & off CD.", 234, -54, 214, function() return db.showGhostArcs end, function(v) db.showGhostArcs = v end)
+        O.CreateToggle(p, "Inner racial arc", "Countdown active racial inside the left arc.", 0, -82, 214, function() return db.showRacialArc end, function(v) db.showRacialArc = v end)
+        O.CreateToggle(p, "Horn & Shockwave art", "Toggle edge-aligned iron spikes & shout roar.", 234, -82, 214, function() return db.showClassArt end, function(v) db.showClassArt = v; W:ApplyLayout() end)
+        O.CreateStepper(p, "Arc scale", "Scale the segmented spec arc.", 0, -114, 214, 50, 200, 10, "%d%%", function() return db.arcScale end, function(v) db.arcScale = v; W:ApplyLayout() end)
+        O.CreateSectionHeader(p, "Border Style & Color", 0, -154, 452)
+        O.CreateDropdown(p, "Border style", "8 border presets.", 0, -176, 214, BORDER_STYLES, function() return db.borderStyle end, function(v) db.borderStyle = v; W:ApplyLayout() end)
+        O.CreateDropdown(p, "Border color", "7 border colors.", 234, -176, 214, BORDER_COLORS, function() return db.borderColor end, function(v) db.borderColor = v; W:ApplyLayout() end)
+    end)
 
-    optWidgets.showRageArc = O.CreateCheck(panel, "Left Rage Gauge Arc", 0, -28,
-        function() return db.showRageArc end,
-        function(v) db.showRageArc = v; W:ApplyLayout() end)
+    O.AddTab("war_procs", "Shout & Procs", "Interface\\Icons\\Ability_Warrior_BattleShout", function(p)
+        O.CreateSectionHeader(p, "Battle Shout", 0, -4, 452)
+        O.CreateToggle(p, "Show Battle Shout", "Centerpiece timer & missing warning.", 0, -26, 214, function() return db.showShout end, function(v) db.showShout = v end)
+        O.CreateToggle(p, "Missing in party list", "List allies missing Battle Shout OOC.", 234, -26, 214, function() return db.showPartyMissingShout end, function(v) db.showPartyMissingShout = v end)
+        O.CreateStepper(p, "Low warning (sec)", "Warn before Battle Shout drops.", 0, -56, 214, 5, 40, 5, "%ds", function() return db.shoutWarnSec end, function(v) db.shoutWarnSec = v end)
+        O.CreateSectionHeader(p, "Procs", 0, -96, 452)
+        O.CreateToggle(p, "Show reactive procs", "Revenge, Shield Slam, Overpower, Execute, VR, Slam.", 0, -118, 240, function() return db.showProcs end, function(v) db.showProcs = v end)
+        O.CreateToggle(p, "Show keybinds on icons", "Reads direct spells and macros.", 254, -118, 196, function() return db.showKeybinds end, function(v) db.showKeybinds = v end)
+    end)
 
-    optWidgets.showSwingArc = O.CreateCheck(panel, "Right Swing Timer Arc (PLAYER_SWING)", 220, -28,
-        function() return db.showSwingArc end,
-        function(v) db.showSwingArc = v; W:ApplyLayout() end)
+    O.AddTab("war_debuffs", "Mob Debuffs", "Interface\\Icons\\Ability_Warrior_Sunder", function(p)
+        O.CreateSectionHeader(p, "Per-Mob Debuff Tracking", 0, -4, 452)
+        O.CreateToggle(p, "Show debuff timer bars", "Sunder, Demo, Thunder Clap (4-mob cap), Rend, Hamstring, Disarm.", 0, -26, 360, function() return db.showDebuffs end, function(v) db.showDebuffs = v end)
+        local note = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        note:SetPoint("TOPLEFT", 0, -60); note:SetText("Timers track per mob GUID — tabbing between mobs swaps live timers instantly.")
+    end)
 
-    optWidgets.showOH = O.CreateCheck(panel, "Dual-Wield Off-Hand Inner Arc", 0, -54,
-        function() return db.showOffhandArc end,
-        function(v) db.showOffhandArc = v; W:ApplyLayout() end)
-
-    optWidgets.showCast = O.CreateCheck(panel, "Right Arc Cast / Channel Bar", 220, -54,
-        function() return db.showCastBar ~= false end,
-        function(v) db.showCastBar = v end)
-
-    optWidgets.showQueue = O.CreateCheck(panel, "Highlight Heroic Strike / Cleave Queue", 0, -80,
-        function() return db.showQueueHighlight ~= false end,
-        function(v) db.showQueueHighlight = v end)
-
-    O.CreateSectionHeader(panel, "Stances, Procs & Cooldowns", 0, -112, 500)
-
-    optWidgets.showDock = O.CreateCheck(panel, "Top Stance, Shout & Bloodrage Dock", 0, -134,
-        function() return db.showStanceDock ~= false end,
-        function(v) db.showStanceDock = v; W:ApplyLayout() end)
-
-    optWidgets.showReact = O.CreateCheck(panel, "Reactive Proc Row (OP / Rev / Exec / VR)", 240, -134,
-        function() return db.showReactiveRow ~= false end,
-        function(v) db.showReactiveRow = v; W:ApplyLayout() end)
-
-    optWidgets.showCD = O.CreateCheck(panel, "Bottom Cooldown Crescent", 0, -160,
-        function() return db.showCooldownRow ~= false end,
-        function(v) db.showCooldownRow = v; W:ApplyLayout() end)
-
-    optWidgets.showClassArt = O.CreateCheck(panel, "Show Rage Horns & Warcry Waves", 240, -160,
-        function() return db.showClassArt ~= false end,
-        function(v) db.showClassArt = v; W:ApplyLayout() end)
-
-    O.CreateSectionHeader(panel, "Alerts & Thresholds", 0, -196, 500)
-
-    optWidgets.alShout = O.CreateCheck(panel, "Missing Battle Shout Alert (Combat)", 0, -220,
-        function() return db.alertMissingShout end,
-        function(v) db.alertMissingShout = v end)
-
-    optWidgets.alProcs = O.CreateCheck(panel, "Reactive Proc Callouts & Sound", 240, -220,
-        function() return db.alertProcs end,
-        function(v) db.alertProcs = v end)
-
-    optWidgets.alRage = O.CreateCheck(panel, "High Rage Dump Alert", 0, -246,
-        function() return db.alertHighRage end,
-        function(v) db.alertHighRage = v end)
-
-    optWidgets.rageSlider = O.CreateSlider(panel, "Rage Dump Threshold", 246, -246, 224, 40, 90, 5, "%d Rage",
-        function() return db.rageDumpThreshold or 60 end,
-        function(v) db.rageDumpThreshold = v end)
-
-    O.CreateSectionHeader(panel, "Primary Rage Dump Button", 0, -304, 500)
-    local note = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    note:SetPoint("TOPLEFT", 0, -324)
-    note:SetText("Tip: Right-click the top-left medallion on the HUD out of combat to switch Heroic Strike / Cleave.")
-
-    optWidgets.prefDumpBtn = O.CreateActionButton(panel, "Rage Dump", 0, -346, 232, 26, CycleDump)
-    self:RefreshOptions()
-end
-
-function W:RefreshOptions()
-    for _, w in pairs(optWidgets) do
-        if w.Refresh then w:Refresh() end
-    end
-    local cdb = GetCharDB()
-    if optWidgets.prefDumpBtn then
-        optWidgets.prefDumpBtn:SetText("Rage Dump: " .. (cdb.preferredDump or "None"))
-    end
+    O.AddTab("war_bars", "Bars & Swap", "Interface\\Icons\\INV_Sword_04", function(p)
+        O.CreateSectionHeader(p, "Rage, Stance Bar & Up Now", 0, -4, 452)
+        O.CreateToggle(p, "Show Rage bar", "Compact secret-safe horizontal Rage bar.", 0, -26, 214, function() return db.showRageBar end, function(v) db.showRageBar = v end)
+        O.CreateStepper(p, "Rage dump hint", "Show HS! above this Rage.", 234, -26, 214, 40, 95, 5, "%d", function() return db.rageDumpAt end, function(v) db.rageDumpAt = v end)
+        O.CreateToggle(p, "Show stance CD bar", "Swaps automatically per stance.", 0, -56, 214, function() return db.showStanceBar end, function(v) db.showStanceBar = v end)
+        O.CreateToggle(p, "Trinkets, pots & HS", "Healthstone shown only while carried.", 234, -56, 214, function() return db.showConsumables end, function(v) db.showConsumables = v end)
+        O.CreateToggle(p, "Show Up Now row", "Counts down active Shield Wall / Last Stand / Death Wish / etc.", 0, -84, 300, function() return db.showUpNow end, function(v) db.showUpNow = v end)
+        O.CreateSectionHeader(p, "Weapon Swap & Reminders", 0, -120, 452)
+        O.CreateToggle(p, "Weapon swap button", "1H/Shield <-> 2H mid-fight.", 0, -142, 214, function() return db.showSwapBtn end, function(v) db.showSwapBtn = v; W:ApplyLayout() end)
+        O.CreateToggle(p, "NO SHIELD! warning", "Alerts in Defensive Stance without a shield.", 234, -142, 214, function() return db.showNoShieldWarn end, function(v) db.showNoShieldWarn = v end)
+        O.CreateToggle(p, "Trainer reminder", "Reminds on level-up.", 0, -170, 214, function() return db.showTrainerWarn end, function(v) db.showTrainerWarn = v end)
+        O.CreateActionButton(p, "Save Tank Set", 0, -208, 130, 24, function() W:SaveWeaponSet("tank") end)
+        O.CreateActionButton(p, "Save 2H Set", 140, -208, 130, 24, function() W:SaveWeaponSet("two") end)
+    end)
 end
 
 function W:PrintDebug()
-    HUD:Print(string.format("Warrior: Spec=%s Rage=%d/%d (Secret=%s) Stance=%s DW=%s Shield=%s Stances=%d Reactives=%d CDs=%d Queued=%s",
-        tostring(state.spec), state.rage, state.maxRage, tostring(state.rageIsSecret),
-        tostring(state.activeStance and state.activeStance.name),
-        tostring(state.hasOffhandWeapon), tostring(state.hasShield),
-        #state.knownStances, #state.knownReactives, #state.cdSpells,
-        tostring(state.queuedSpell)))
+    HUD:Print(string.format("Warrior v2: Spec=%s TankRole=%s Shield=%s Stance=%s Rage=%d(sec=%s) Racial=%s",
+        tostring(state.spec), tostring(self:IsTankRole()), tostring(state.hasShield), tostring(state.activeStance),
+        state.rage, tostring(state.rageSecret), tostring(state.racialDef and state.racialDef.name)))
 end

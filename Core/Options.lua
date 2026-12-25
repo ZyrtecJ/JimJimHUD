@@ -521,6 +521,68 @@ local function BuildSwingTab(panel)
     end)
 end
 
+local function BuildTankToolsTab(panel)
+    local ttDB = HUD.TankTools:GetDB()
+    O.CreateSectionHeader(panel, "Tank Aggro Warning (Prot Warrior / Prot Paladin)", 0, -4, 452)
+    O.CreateToggle(panel, "Enable Tank Tools", "Active only in Protection / Tank role.", 0, -26, 214, function() return ttDB.enabled end, function(v) ttDB.enabled = v end)
+    O.CreateToggle(panel, "Aggro loss warning", "Flashes TAUNT! when a mob leaves you for an ally.", 234, -26, 214, function() return ttDB.showAggroWarning end, function(v) ttDB.showAggroWarning = v end)
+    O.CreateToggle(panel, "Warning sound", "Play alert sound when aggro is lost.", 0, -54, 214, function() return ttDB.aggroSound end, function(v) ttDB.aggroSound = v end)
+
+    O.CreateSectionHeader(panel, "Party Callouts", 0, -90, 452)
+    O.CreateToggle(panel, "Failed taunts", "Announce when a taunt fails to pull the mob.", 0, -112, 214, function() return ttDB.callFailedTaunt end, function(v) ttDB.callFailedTaunt = v end)
+    O.CreateToggle(panel, "Major cooldowns", "Announce Shield Wall, Last Stand, Divine Shield, Lay on Hands.", 234, -112, 214, function() return ttDB.callMajorCDs end, function(v) ttDB.callMajorCDs = v end)
+    O.CreateToggle(panel, "Interrupts", "Announce \"Interrupted <Mob>'s <Spell>!\"", 0, -140, 214, function() return ttDB.callInterrupts end, function(v) ttDB.callInterrupts = v end)
+    O.CreateDropdown(panel, "Channel", "AUTO uses Raid/Party only (silent solo).", 234, -140, 214,
+        { { value = "AUTO", label = "Auto (Party/Raid)" }, { value = "SAY", label = "Say" }, { value = "LOCAL", label = "Local only" } },
+        function() return ttDB.chatChannel end, function(v) ttDB.chatChannel = v end)
+
+    O.CreateActionButton(panel, "Preview TAUNT! Warning", 0, -184, 180, 26, function()
+        HUD.TankTools:SetPreview(not HUD.TankTools.preview)
+    end)
+end
+
+local function BuildRunReportTab(panel)
+    local rrDB = HUD.RunReport:GetDB()
+    O.CreateSectionHeader(panel, "Run Report (Dungeons & Raids)", 0, -4, 452)
+    O.CreateToggle(panel, "Enable Run Report", "Grades every pull quietly in the background.", 0, -26, 214, function() return rrDB.enabled end, function(v) rrDB.enabled = v; HUD.RunReport:UpdatePill() end)
+    O.CreateToggle(panel, "Show pull pill in dungeon", "Compact \"Run: N pulls • B+\" pill mid-run.", 234, -26, 214, function() return rrDB.showPill end, function(v) rrDB.showPill = v; HUD.RunReport:UpdatePill() end)
+    O.CreateToggle(panel, "Auto-show when leaving", "Pop open the Report Card when you exit a dungeon.", 0, -54, 214, function() return rrDB.autoShowOnLeave end, function(v) rrDB.autoShowOnLeave = v end)
+    O.CreateToggle(panel, "Track open world too", "Optional: also record open-world pulls.", 234, -54, 214, function() return rrDB.trackOpenWorld end, function(v) rrDB.trackOpenWorld = v end)
+
+    O.CreateActionButton(panel, "Open Current / Last", 0, -98, 160, 26, function() HUD.RunReport:ShowReport() end)
+    O.CreateActionButton(panel, "Show Demo Report", 170, -98, 160, 26, function() HUD.RunReport:ShowDemoReport() end)
+end
+
+local function BuildProfilesBox(parent, y)
+    O.CreateSectionHeader(parent, "Profiles & Share Codes", 0, y, 452)
+    local nameBox = CreateFrame("EditBox", nil, parent, C.BACKDROP_TEMPLATE)
+    nameBox:SetSize(160, 22)
+    nameBox:SetPoint("TOPLEFT", 0, y - 24)
+    nameBox:SetAutoFocus(false)
+    nameBox:SetFontObject("GameFontHighlightSmall")
+    nameBox:SetTextInsets(6, 6, 0, 0)
+    if nameBox.SetBackdrop then
+        nameBox:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+        nameBox:SetBackdropColor(0.05, 0.05, 0.07, 0.95)
+        nameBox:SetBackdropBorderColor(0.42, 0.38, 0.32, 0.9)
+    end
+    nameBox:SetText("default")
+
+    O.CreateActionButton(parent, "Save", 168, y - 24, 62, 22, function()
+        HUD:SaveProfile(nameBox:GetText())
+    end)
+    O.CreateActionButton(parent, "Load", 236, y - 24, 62, 22, function()
+        HUD:LoadProfile(nameBox:GetText())
+        O:Refresh()
+    end)
+    O.CreateActionButton(parent, "Export", 304, y - 24, 70, 22, function()
+        HUD:OpenShareDialog("EXPORT")
+    end)
+    O.CreateActionButton(parent, "Import", 380, y - 24, 70, 22, function()
+        HUD:OpenShareDialog("IMPORT")
+    end)
+end
+
 local function BuildGeneralSpecTab(panel)
     O.CreateSectionHeader(panel, "Core Controls", 0, -4, 452)
     O.CreateToggle(panel, "Enable JimJimHUD", "Master switch for JimJimHUD.", 0, -26, 214,
@@ -578,6 +640,12 @@ local function BuildGeneralSpecTab(panel)
     O.CreateActionButton(panel, "Open Edit Mode", 308, -304, 144, 26, function()
         HUD.EditMode:Toggle()
     end)
+
+    O.CreateToggle(panel, "Hide UI Error Spam", "Suppress \"There is nothing to attack.\" and similar spam.", 0, -338, 280,
+        function() return JimJimHUDDB.suppressErrorSpam ~= false end,
+        function(v) JimJimHUDDB.suppressErrorSpam = v end)
+
+    BuildProfilesBox(panel, -372)
 
     legacyWidgets.specInfo = infoFS
     panel.Refresh = function()
@@ -951,13 +1019,22 @@ function BuildFrame()
         JimJimHUDDB.optSize = { math.floor(optFrame:GetWidth() + 0.5), math.floor(optFrame:GetHeight() + 0.5) }
     end)
 
-    -- Register class tabs (v2.0 full sidebar tabs OR legacy v1.x BuildOptionsPanel)
+    -- Dynamically mount tabs based on active HUD's capabilities!
     if HUD.activeModule and HUD.activeModule.BuildSidebarTabs then
         HUD.activeModule:BuildSidebarTabs(O)
+        if HUD.TankTools and HUD.TankTools:IsTankSpecActive() then
+            O.AddTab("tank", "Tank Tools", "Interface\\Icons\\Ability_Warrior_DefensiveStance", BuildTankToolsTab)
+        end
+        if HUD.RunReport then
+            O.AddTab("runreport", "Run Report", "Interface\\Icons\\INV_Misc_Note_01", BuildRunReportTab)
+        end
         O.AddTab("swing", "Swing Timer", "Interface\\Icons\\INV_Sword_04", BuildSwingTab)
         O.AddTab("general", "General & Spec", "Interface\\Icons\\INV_Misc_Gear_01", BuildGeneralSpecTab)
     else
         O.AddTab("general", "General & Spec", "Interface\\Icons\\INV_Misc_Gear_01", BuildGeneralSpecTab)
+        if HUD.RunReport then
+            O.AddTab("runreport", "Run Report", "Interface\\Icons\\INV_Misc_Note_01", BuildRunReportTab)
+        end
         O.AddTab("swing", "Swing Timer", "Interface\\Icons\\INV_Sword_04", BuildSwingTab)
         if HUD.activeModule and HUD.activeModule.BuildOptionsPanel then
             local _, locClass = SD.GetPlayerClass()

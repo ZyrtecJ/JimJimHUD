@@ -7,6 +7,7 @@ HUD.EditMode = {}
 local EM = HUD.EditMode
 
 EM.active = false
+EM.selectedId = nil
 EM.elements = {} -- id -> { frame, label, group, getDefaultPos, onMoved, onReset, onWheelScale, settingsTab, box }
 EM.gridFrame = nil
 EM.toolbar = nil
@@ -127,7 +128,7 @@ local function EnsureOverlayUI()
 
     local tHint = tb:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     tHint:SetPoint("TOPLEFT", 14, -26)
-    tHint:SetText("Drag any box. Shift = free drag. Right-click = reset. Gear = settings. Wheel = resize.")
+    tHint:SetText("Drag or click + Arrow keys (Shift = 8px). Right-click = reset. Gear = settings. Wheel = resize.")
 
     local snapBtn = CreateFrame("Button", nil, tb, "UIPanelButtonTemplate")
     snapBtn:SetSize(124, 24)
@@ -225,6 +226,8 @@ local function CreateElementBox(id, meta)
     box:SetScript("OnMouseDown", function(_, button)
         if button == "RightButton" then
             EM:ResetElement(id)
+        else
+            EM:SelectElement(id)
         end
     end)
 
@@ -347,6 +350,47 @@ function EM:ResetAllPositions()
     HUD:Print("All element positions reset.")
 end
 
+function EM:SelectElement(id)
+    self.selectedId = id
+    for oid, ometa in pairs(self.elements) do
+        if ometa.box and ometa.box.SetBackdropBorderColor then
+            if oid == id then
+                ometa.box:SetBackdropBorderColor(1.0, 0.96, 0.72, 1.0)
+                ometa.box:SetBackdropColor(1.0, 0.86, 0.34, 0.24)
+            else
+                ometa.box:SetBackdropBorderColor(1.0, 0.84, 0.36, 0.88)
+                ometa.box:SetBackdropColor(1.0, 0.82, 0.30, 0.14)
+            end
+        end
+    end
+end
+
+function EM:NudgeSelected(dx, dy)
+    local id = self.selectedId
+    if not id or not self.elements[id] or InCombatLockdown() then return end
+    local meta = self.elements[id]
+    local targets = { id }
+    if (JimJimHUDDB and JimJimHUDDB.editModeGroup ~= false) and meta.group then
+        for oid, ometa in pairs(self.elements) do
+            if oid ~= id and ometa.group == meta.group then
+                table.insert(targets, oid)
+            end
+        end
+    end
+    for _, tid in ipairs(targets) do
+        local tmeta = self.elements[tid]
+        if tmeta and tmeta.frame then
+            local ox, oy = self:GetFrameCenterOffset(tmeta.frame)
+            local nx, ny = ox + dx, oy + dy
+            tmeta.frame:ClearAllPoints()
+            tmeta.frame:SetPoint("CENTER", UIParent, "CENTER", nx, ny)
+            self:SavePosition(tid, nx, ny)
+            self:SyncBoxToFrame(tid)
+            if tmeta.onMoved then tmeta.onMoved(nx, ny) end
+        end
+    end
+end
+
 function EM:SetActive(active)
     if active and InCombatLockdown() then
         HUD:Print("Edit mode cannot be opened in combat.")
@@ -357,6 +401,18 @@ function EM:SetActive(active)
     if self.active then
         self.gridFrame:Show()
         self.toolbar:Show()
+        self.toolbar:EnableKeyboard(true)
+        if self.toolbar.SetPropagateKeyboardInput then
+            pcall(self.toolbar.SetPropagateKeyboardInput, self.toolbar, true)
+        end
+        self.toolbar:SetScript("OnKeyDown", function(_, key)
+            local step = (IsShiftKeyDown and IsShiftKeyDown()) and 8 or 1
+            if key == "UP" then EM:NudgeSelected(0, step)
+            elseif key == "DOWN" then EM:NudgeSelected(0, -step)
+            elseif key == "LEFT" then EM:NudgeSelected(-step, 0)
+            elseif key == "RIGHT" then EM:NudgeSelected(step, 0)
+            end
+        end)
         self:RefreshToolbar()
         for id, meta in pairs(self.elements) do
             if meta.onEditToggle then meta.onEditToggle(true) end
@@ -366,7 +422,9 @@ function EM:SetActive(active)
         HUD:WakeUpdate()
         HUD:UpdateVisibilityAndAlpha()
     else
+        self.selectedId = nil
         self.gridFrame:Hide()
+        self.toolbar:EnableKeyboard(false)
         self.toolbar:Hide()
         for _, meta in pairs(self.elements) do
             meta.box:Hide()

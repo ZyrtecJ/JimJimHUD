@@ -1,36 +1,22 @@
-# JimJimHUD v2.0
+# JimJimHUD v2.1
 
-Modular, specialization-aware sleek curved class HUDs for **World of Warcraft: Forever** (`Interface: 16001`).
+Modular, specialization-aware curved class HUDs for **World of Warcraft: Forever** (`Interface: 16001`) — built with **no WeakAuras** and **no external libraries**.
 
-Built with **no WeakAuras** and **no external libraries** — combining real **Blizzard Cooldown Manager** in-combat tracking, **per-element Snap-to-Grid Edit Mode**, **zero-idle CPU**, a **modern resizable Sidebar Settings window (8 themes + live search)**, a **standalone 10-style Swing Timer**, and bespoke **class animations** (Paladin Angel Wings & Proc Flare, Warrior Warcry Shouts & High-Rage Simmer, Shaman Chain-Lightning Surges).
+## Core v2.1 Shared Systems
+- **Run Report (`Core\RunReport.lua`)**: Quietly grades every dungeon/raid pull (tiny `Run: N pulls • B+` pill mid-run), opens a full color-coded Report Card on dungeon exit with **`Post to party`** and **`Each pull`** view (`/jjh run` / `/jjh run demo`).
+- **Tank-Spec-Only Tank Tools (`Core\TankTools.lua`)**: Active **only on Prot/Tank Warrior & Prot Paladin** — `<Mob> is on <Ally>! TAUNT!` aggro warning plus party callouts for failed taunts, major cooldowns, and interrupts (`/jjh tank test`).
+- **Blizzard Cooldown Manager Combat Reader (`Core\CooldownManager.lua`)**: Real in-combat stack/charge/timer tracking + 4-step setup guide (`/jjh setup`).
+- **Dynamic Capability-Driven Settings (`Core\Options.lua`)**: Resizable Sidebar UI (8 themes, live Search, 10-color arc swatches), tabs auto-mounted per active HUD & role, plus **Profiles & `JJH1:` Share Codes** and **UI Error Spam suppression**.
+- **Per-Element Edit Mode (`Core\EditMode.lua`)**: Snap-to-grid, gold centerlines, group drag, **arrow-key nudging** (`Shift = 8px`), gear shortcuts, mouse-wheel scaling (`/jjh edit`).
+- **Standalone 10-Style Swing Timer (`Core\SwingTimer.lua`)** & **Zero-Idle CPU** (`/jjh cpu [secs]`).
 
-## Core v2.0 Engine
-- **Real In-Combat Tracking (`Core\CooldownManager.lua`)**: Reads live stacks, charges, and duration objects from Blizzard's `Tracked Buffs` (`BuffIconCooldownViewer`), alpha-hiding duplicate icons cleanly. Guided 4-step setup via `/jjh setup`.
-- **Sleek Luminous Ribbon Arcs (`Core\ArcEngine.lua`)**: Razor-thin glowing arcs with comet-head sparks, `LEFT` / `RIGHT` / `TOP` / `BOTH` placement, concentric nesting (max 2/side), 6 countdown modes, and **10-color arc swatch pickers**.
-- **Per-Element Edit Mode (`Core\EditMode.lua`)**: Drag every part independently or by group with snap-to-grid, gold center crosshairs, `Shift` free-drag, right-click reset, gear icon shortcuts, and mouse-wheel scaling.
-- **Standalone 10-Style Swing Timer (`Core\SwingTimer.lua`)**: Haste-aware `PLAYER_SWING` bar (*Classic, Thin line, Holy light, Ember, Frost, Arcane, Chunky, Slim gold, Fel, Shadow*), Horizontal or Vertical.
-- **Modern Sidebar Settings (`Core\Options.lua`)**: Searchable, resizable, **8 window themes**, pill toggles, dropdowns, steppers, and color swatch rows.
-- **Zero-Idle CPU**: Halts `OnUpdate` when idle (`0.00%` idle CPU); profile live with `/jjh cpu [secs]`.
+## Class Modules
+- **Paladin v2.0** (*PaladinSealHUD v1.7.6* parity + Angel Wings & Proc Flare): 8 Seals (incl. *Martyrdom*), Weapon-Speed *Unsealed Wrath* Assistant, *Holy Shield*, *Hammer of Wrath*, 3-arc *Holy* + clickable *Oath of Light* on party frames, OOC Buff Reminders, **Run Report** & **Prot Tank Tools**.
+- **Warrior v2.0** (*Warcry 1.6.0* parity + Shout Shockwaves & High-Rage Simmer): Segmented spec arc (*Shield Block 2pc/7s*, *Sweeping Strikes 5pc*, *Enrage/Death Wish*), Ghost arcs, thin Inner Racial arc, Battle Shout + party missing list, keybound procs with stance cues, per-mob debuffs (*Thunder Clap* 4-mob cap), stance-swapping CD bar + Trinkets/Potions/Healthstone, mid-fight Weapon Swap (`/jjh swap tank|two`), `NO SHIELD!` alert, Trainer reminder, 8 border styles in 7 colors, **Run Report** & **Tank Tools**.
+- **Shaman v1.3** (pending Phase 3 reference mod): Storm Runes & Chain Lightning surges, 4-element Totem Dock, Shield/Imbue upkeep, secret-safe Mana arc.
 
-## Paladin v2.0 (`Classes\Paladin.lua`)
-Full feature parity with *PaladinSealHUD v1.7.6* + edge-aligned **Angel Wings & Celestial Proc-Flare** animations:
-- **8 Seals** (incl. *Seal of Martyrdom*) with per-Seal 10-color swatches, mirrored `BOTH` mode, low-time flash & sound.
-- **Unsealed Wrath Assistant**: Live Cooldown Manager stack reader (never guesses), 3 square pips, optional **Echo Icon** (`Horizontal` / `Vertical`), **un-hasted weapon-speed brackets**, plain-English `USE RIGHTEOUSNESS / COMMAND / FURY` calls.
-- **Holy Shield Tracker**, **Hammer of Wrath** execute icon, **Holy Support** (*Infusion of Light*, *Light's Vigil*, *Divine Favor*, clickable *Oath of Light* on party/raid frames), and clean **OOC Clickable Buff Reminders**.
-
-## Warrior & Shaman Modules (`Classes\Warrior.lua`, `Classes\Shaman.lua`)
-Remain fully functional on v2.0 Core (scheduled for Phase 3 upgrade onto the v2.0 sleek engine).
-
-## Slash Commands
-- `/jjh` — Open settings window
-- `/jjh setup` — Open 4-step in-combat tracking setup guide
-- `/jjh edit` — Open/close snap-to-grid Edit mode
-- `/jjh test` — Toggle full preview mode
-- `/jjh sw [test]` — Standalone Swing Timer status / preview
-- `/jjh uw [test|gate]` / `/jjh hs [test]` / `/jjh hw [test]` / `/jjh hl [test]` / `/jjh br [test]` — Paladin module status & previews
-- `/jjh bars` — Toggle optional outer curved Health & Mana arcs (off by default)
-- `/jjh scale <0.5-2.5>` / `/jjh reset` / `/jjh cpu [secs]` / `/jjh status`
-- `/jjh spec <auto|...>` — Inspect or override specialization
+## Key Slash Commands
+`/jjh` • `/jjh setup` • `/jjh edit` • `/jjh test` • `/jjh run [demo]` • `/jjh tank [test]` • `/jjh sw [test]` • `/jjh swap [tank|two]` • `/jjh profile <save|load|list> <name>` • `/jjh bars` • `/jjh cpu [s]` • `/jjh new` • `/jjh status`
 
 ## Automated Releases
-Tagging a commit with `v*` triggers `.github/workflows/release.yml` using `BigWigsMods/packager@v2` + Discord webhook notification.
+Tagging `v*` triggers `.github/workflows/release.yml` (`BigWigsMods/packager@v2` + Discord webhook).

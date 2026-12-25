@@ -1,5 +1,38 @@
 # Changelog
 
+## v2.1.0 (2026-12-25)
+
+Adds two flagship shared Core systems (**Run Report** & **Tank-Spec-Only Tank Tools**), **dynamic capability-driven Settings**, **Profiles & Share Codes**, **arrow-key Edit Mode nudging**, **UI error spam suppression**, and a complete **Warrior v2.0 overhaul** (*Warcry 1.6.0* feature parity + keeping our Warcry Shout Shockwaves & High-Rage Crimson Simmer animations!).
+
+### Core v2.1 Shared Systems
+- **Run Report (`Core\RunReport.lua`, `/jjh run` / `/jjh run demo`)**: Quietly grades every dungeon/raid pull in the background (showing only a tiny movable `Run: N pulls • B+` pill inside instances), then pops open a themed **Run Report Card** when you leave with color-coded progress bars, letter grade (`S`..`D`), **`Post to party`**, and **`Each pull`** breakdown view. Extensible per-class via `BuildRunReportRows`.
+- **Tank-Spec-Only Tank Tools (`Core\TankTools.lua`, `/jjh tank test`)**: Automatically active **only on Protection / Tank Warrior and Protection Paladin** (dormant on DPS/Healer specs!). Includes **`<Mob> is on <Ally>! TAUNT!`** aggro-loss warning banner, plus toggleable party callouts for **failed taunts**, **major cooldowns** (*Shield Wall, Last Stand, Divine Shield, Lay on Hands*), and **interrupts** (`"Interrupted <Mob>'s <Spell>!"`).
+- **Dynamic Capability-Driven Settings (`Core\Options.lua`)**: Tabs mount dynamically per active HUD & role (e.g., **Tank Tools** appears only for Prot/Tank Warrior & Prot Paladin!).
+- **Profiles & Share Codes (`Core\Core.lua`, `/jjh profile save|load|list`)**: Save/load named profiles and export/import `JJH1:...` share strings between friends.
+- **UI Error Spam Suppression**: Filters repetitive `"There is nothing to attack."` / `"Not enough rage"` / `"Ability is not ready yet."` combat spam (toggleable in General).
+- **Segmented Spec Arcs, Ghost Arcs & Inner Racial Arc (`Core\ArcEngine.lua`)**: New `CreateSegmentedArc` widget with piece dividers, shatter flash, breathing ghost outlines, and concentric thin inner racial timer arc.
+- **Edit Mode Arrow-Key Nudging (`Core\EditMode.lua`)**: Click any Edit Mode box and nudge `1px` (`8px` with `Shift`) with arrow keys.
+- **New `Core\Compat.lua` Helpers**: `FindSpellKeybind` (direct spells + macros), `GetPlayerRacialInfo` (8 races), `FindBagItemCount` (potions + Healthstones), `GetUnitGUIDSafe`, `GetUnitNameSafe`.
+
+### Warrior v2.0 (`Classes\Warrior.lua`)
+- **Left Segmented Spec Arc + Ghost Arc + Inner Racial Arc**:
+  - **Protection**: **Shield Block** (`2` steel pieces over WoW Forever's **7s**, turns grey per block, shatters if used early).
+  - **Arms**: **Sweeping Strikes** (`5` gold pieces).
+  - **Fury**: **Enrage / Death Wish** (`1` crimson steel piece).
+  - **Ghost arcs** breathe faintly when ready & off CD; **Inner racial arc** counts down *Stoneform, Blood Fury, Berserking, Elune's Light, Eureka!, Perception, Cannibalize,* or *War Stomp* in its own color.
+- **Battle Shout Centerpiece**: Live countdown, pre-pull/mid-fight missing warning, **party members missing Battle Shout** list, keybind, and gold shockwave on cast.
+- **Reactive Procs with Live Keybinds**: *Revenge, Shield Slam, Overpower, Execute, Victory Rush, Slam* with real action bar / macro keybinds and wrong-stance cues (`Battle!`, `Def!`, `Swap!`).
+- **Per-Mob Debuff Timer Bars**: Tracks *Sunder Armor* (`xN` stacks), *Demoralizing Shout*, *Thunder Clap* (**4-mob cap**), *Rend*, *Hamstring*, *Piercing Howl*, and *Disarm* per target GUID with tenths & pulsing under `3s`.
+- **Stance-Swapping Cooldown Bar + Secret-Safe Rage Bar + "Up Now" Row**: Swaps spells automatically per stance, shows Trinkets, Potions (count), and Healthstone (only while carried), plus active countdowns for *Shield Wall, Last Stand, Death Wish, Recklessness, Retaliation, Bloodrage, Berserker Rage*.
+- **Mid-Fight Weapon Swap (`/jjh swap tank|two`), `NO SHIELD!` Alert & Trainer Reminder**, **8 border styles in 7 colors**, and **4 Dedicated Warrior Tabs** (*Warrior Arcs, Shout & Procs, Mob Debuffs, Bars & Swap*).
+- **Kept Warcry Shout Shockwaves & High-Rage Crimson Simmer Animations** (`Animations`: Full / Reduced / Off).
+
+### Paladin v2.0 Updates (`Classes\Paladin.lua`)
+- Wired into **Run Report** (`Seal uptime`, Prot `Holy Shield` / `Taunts` / `Interrupts`, Ret `Hammer of Wrath`, Holy `Light's Vigil`) and **Prot Tank Tools**.
+
+### Compatibility Note
+- `Classes\Shaman.lua` remains untouched and compatible pending the Shaman reference addon.
+
 ## v2.0.0 (2026-12-25)
 
 Major architecture & visual overhaul delivering a **sleek luminous ribbon HUD engine**, **real in-combat Cooldown Manager buff tracking**, **per-element Snap-to-Grid Edit Mode**, a **modern resizable Sidebar Settings window with 8 themes & live search**, a **standalone 10-style Swing Timer**, and **full PaladinSealHUD v1.7.6 feature parity** (while keeping Warrior & Shaman 100% compatible pending Phase 3!).
