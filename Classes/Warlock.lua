@@ -532,11 +532,22 @@ function WL:RefreshSummonPanel()
     } or {}
 
     local show = db.showSummonQueue and (#list > 0)
-    if not show then
-        for i = 1, 6 do panel.rows[i]:Hide() end
-        panel:SetHeight(24)
+    if state.summonMinimized and (#list > 0) and (not state.editShown) then
+        panel:Hide()
+        if self.summonPill then
+            self.summonPill.text:SetText(string.format("Summons (%d)", #list))
+            self.summonPill:Show()
+        end
         return
     end
+    if self.summonPill then self.summonPill:Hide() end
+    if (not show) or state.summonHidden then
+        for i = 1, 6 do panel.rows[i]:Hide() end
+        panel:SetHeight(24)
+        panel:Hide()
+        return
+    end
+    panel:Show()
 
     local count = math.min(6, #list)
     for i = 1, 6 do
@@ -593,6 +604,9 @@ local function CreateFelTile(parent, size)
     keyText:SetTextColor(1, 0.92, 0.60)
     keyText:SetShadowOffset(1, -1); keyText:SetShadowColor(0, 0, 0, 1)
     f.keyText = keyText
+    if HUD.AttachIconTooltip then
+        HUD:AttachIconTooltip(f, function(self) return self._tipInfo end)
+    end
 
     return f
 end
@@ -792,6 +806,45 @@ function WL:Init(parentAnchor)
     sumPanel.title:SetPoint("TOPLEFT", 8, -5)
     sumPanel.title:SetText("SUMMON QUEUE")
     sumPanel.title:SetTextColor(THEME.felBright[1], THEME.felBright[2], THEME.felBright[3])
+
+    local closeBtn = CreateFrame("Button", nil, sumPanel)
+    closeBtn:SetSize(16, 16); closeBtn:SetPoint("TOPRIGHT", -3, -3)
+    local cTxt = closeBtn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    cTxt:SetPoint("CENTER"); cTxt:SetText("x"); cTxt:SetTextColor(1, 0.45, 0.45)
+    closeBtn:SetScript("OnClick", function()
+        if InCombatLockdown() then return end
+        state.summonHidden = true
+        WL:RefreshSummonPanel()
+    end)
+
+    local minBtn = CreateFrame("Button", nil, sumPanel)
+    minBtn:SetSize(16, 16); minBtn:SetPoint("RIGHT", closeBtn, "LEFT", -2, 0)
+    local mTxt = minBtn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    mTxt:SetPoint("CENTER"); mTxt:SetText("_"); mTxt:SetTextColor(0.85, 0.92, 0.85)
+    minBtn:SetScript("OnClick", function()
+        if InCombatLockdown() then return end
+        state.summonMinimized = true
+        WL:RefreshSummonPanel()
+    end)
+
+    local sumPill = CreateFrame("Button", "JimJimHUDWarlockSummonPill", UIParent, C.BACKDROP_TEMPLATE)
+    sumPill:SetSize(112, 22); sumPill:SetPoint("CENTER", UIParent, "CENTER", -320, 120)
+    if sumPill.SetBackdrop then
+        sumPill:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+        sumPill:SetBackdropColor(0.05, 0.08, 0.06, 0.92)
+        sumPill:SetBackdropBorderColor(THEME.fel[1], THEME.fel[2], THEME.fel[3], 0.95)
+    end
+    sumPill.text = sumPill:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    sumPill.text:SetPoint("CENTER"); sumPill.text:SetText("Summons (0)")
+    sumPill.text:SetTextColor(THEME.felBright[1], THEME.felBright[2], THEME.felBright[3])
+    sumPill:SetScript("OnClick", function()
+        if InCombatLockdown() then return end
+        state.summonMinimized = false; state.summonHidden = false
+        WL:RefreshSummonPanel()
+    end)
+    sumPill:Hide()
+    self.summonPill = sumPill
+    sumPanel:Hide()
     sumPanel.rows = {}
     local btnTpl = "SecureActionButtonTemplate" .. (C.BACKDROP_TEMPLATE and ("," .. C.BACKDROP_TEMPLATE) or "")
     for i = 1, 6 do
@@ -1089,6 +1142,7 @@ function WL:OnUpdate(elapsed)
                 tile.glow:SetAlpha(d.assignedMismatch and (0.55 + 0.35 * math.sin(now * 9)) or 0)
                 tile.num:SetText(d.expires > now and FormatShort(d.expires - now) or "")
                 tile.icon:SetDesaturated(false)
+                tile._tipInfo = { spellName = d.name, title = d.name or grp, desc = d.assignedMismatch and "Wrong Curse/Bane vs raid assignment!" or "Active DoT on target" }
                 tile:Show()
             else
                 tile:Hide()

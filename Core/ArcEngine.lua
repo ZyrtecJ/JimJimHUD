@@ -169,7 +169,10 @@ function AE:CreateCurvedArc(parent, config)
         self.radius = newRadius or self.radius
         self.thickness = newThickness or self.thickness
         local R = self.radius
-        local th = self.thickness
+        local isThin = (not JimJimHUDDB or JimJimHUDDB.arcStyle ~= "thick")
+        local th = (isThin and (self.thickness or 18) >= 10) and 6.5 or self.thickness
+        local trackBaseA = isThin and 0.34 or (self.trackColor[4] or 0.78)
+        local trimBaseA = isThin and 0.78 or (self.trimColor[4] or 0.55)
         local spanRad = math.abs(math.rad(self.topDeg - self.botDeg))
         local arcLen = R * spanRad
         local segLen = (arcLen / self.numSegs) * 3.45 -- generous overlap for seamless liquid-smooth curve
@@ -199,24 +202,27 @@ function AE:CreateCurvedArc(parent, config)
 
             if self.showBackdrop then
                 local tSeg = self.trackSegs[i]
-                tSeg:SetSize(localTh + 6, segLen + 2)
+                tSeg:SetSize(localTh + (isThin and 3 or 6), segLen + 2)
                 tSeg:ClearAllPoints()
                 tSeg:SetPoint("CENTER", self, "CENTER", R * cosA, R * sinA)
                 tSeg:SetRotation(rad)
+                tSeg:SetVertexColor(self.trackColor[1], self.trackColor[2], self.trackColor[3], trackBaseA)
 
-                local oR = R + (localTh + 6) * 0.44
+                local oR = R + (localTh + (isThin and 3 or 6)) * 0.44
                 local oTrim = self.trimOuterSegs[i]
-                oTrim:SetSize(2.6, segLen + 1)
+                oTrim:SetSize(isThin and 1.6 or 2.6, segLen + 1)
                 oTrim:ClearAllPoints()
                 oTrim:SetPoint("CENTER", self, "CENTER", oR * cosA, oR * sinA)
                 oTrim:SetRotation(rad)
+                oTrim:SetVertexColor(self.trimColor[1], self.trimColor[2], self.trimColor[3], trimBaseA)
 
-                local iR = R - (localTh + 6) * 0.44
+                local iR = R - (localTh + (isThin and 3 or 6)) * 0.44
                 local iTrim = self.trimInnerSegs[i]
-                iTrim:SetSize(2.0, segLen + 1)
+                iTrim:SetSize(isThin and 1.4 or 2.0, segLen + 1)
                 iTrim:ClearAllPoints()
                 iTrim:SetPoint("CENTER", self, "CENTER", iR * cosA, iR * sinA)
                 iTrim:SetRotation(rad)
+                iTrim:SetVertexColor(self.trimColor[1], self.trimColor[2], self.trimColor[3], trimBaseA * 0.75)
             end
 
             local fSeg = self.fillSegs[i]
@@ -299,6 +305,11 @@ function AE:CreateCurvedArc(parent, config)
             self.nativeBar:SetPoint("LEFT", self, "CENTER", offset, 0)
         end
         if self.nativeMask then
+            local useThin = (not JimJimHUDDB or JimJimHUDDB.arcStyle ~= "thick") and (self.thickness or 18) >= 10
+            local maskName = (self.side == "LEFT")
+                and (useThin and "ArcFillMaskThinLeft" or "ArcFillMaskLeft")
+                or  (useThin and "ArcFillMaskThinRight" or "ArcFillMaskRight")
+            self.nativeMask:SetTexture(HUD.MEDIA_PATH .. maskName, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
             self.nativeMask:SetSize(256 * sc, 512 * sc)
             self.nativeMask:ClearAllPoints()
             if self.side == "LEFT" then

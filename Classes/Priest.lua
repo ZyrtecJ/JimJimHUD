@@ -339,6 +339,9 @@ local function CreateHaloTile(parent, size)
     keyText:SetTextColor(1, 0.94, 0.65)
     keyText:SetShadowOffset(1, -1); keyText:SetShadowColor(0, 0, 0, 1)
     f.keyText = keyText
+    if HUD.AttachIconTooltip then
+        HUD:AttachIconTooltip(f, function(self) return self._tipInfo end)
+    end
 
     return f
 end
@@ -712,10 +715,19 @@ function PR:OnUpdate(elapsed)
                 tile.icon:SetDesaturated(onCD == true)
                 tile.num:SetText((rem and rem > 0.1) and FormatShort(rem) or "")
                 tile.keyText:SetText((db.showKeybinds ~= false) and C.FindSpellKeybind(nm) or "")
+                tile._tipInfo = { spellName = nm, title = nm, desc = onCD and "Cooldown active" or "Ready" }
                 tile:Show()
             end
         end
         for j = idx + 1, 8 do self.utilFrame.tiles[j]:Hide() end
+        if idx > 0 then
+            local tw = idx * 33 - 4
+            for i = 1, idx do
+                local t = self.utilFrame.tiles[i]
+                t:ClearAllPoints()
+                t:SetPoint("LEFT", self.utilFrame, "LEFT", (self.utilFrame:GetWidth() - tw) * 0.5 + (i - 1) * 33, 0)
+            end
+        end
     end
 
     -- 6. Buffs, Inner Fire Charges & Mana Potion Row
@@ -745,6 +757,7 @@ function PR:OnUpdate(elapsed)
                     tile.num:SetText("")
                     if meta and meta.warn and not HUD.inCombat then missingList[#missingList + 1] = meta.short end
                 end
+                tile._tipInfo = { spellName = nm, title = nm, desc = up and "Buff active" or "Buff missing!" }
                 tile:Show()
             end
         end
@@ -757,10 +770,19 @@ function PR:OnUpdate(elapsed)
                 tile.icon:SetDesaturated(potCD > 0)
                 tile.ring:SetVertexColor(potCD > 0 and 0.5 or THEME.oomBlue[1], potCD > 0 and 0.5 or THEME.oomBlue[2], potCD > 0 and 0.6 or THEME.oomBlue[3])
                 tile.num:SetText(potCD > 0 and FormatShort(potCD) or tostring(potCnt))
+                tile._tipInfo = { itemID = potID, title = "Mana Potion", desc = potCnt .. " in bags" }
                 tile:Show()
             end
         end
         for j = idx + 1, 6 do self.buffFrame.tiles[j]:Hide() end
+        if idx > 0 then
+            local tw = idx * 36 - 5
+            for i = 1, idx do
+                local t = self.buffFrame.tiles[i]
+                t:ClearAllPoints()
+                t:SetPoint("LEFT", self.buffFrame, "LEFT", (self.buffFrame:GetWidth() - tw) * 0.5 + (i - 1) * 36, 0)
+            end
+        end
     end
 
     -- 7. Missing Buff Alert Strip (OOC)

@@ -314,6 +314,8 @@ function EM:RegisterElement(id, opts)
         onWheelScale = opts.onWheelScale,
         settingsTab = opts.settingsTab,
         onEditToggle = opts.onEditToggle,
+        shouldShowInEdit = opts.shouldShowInEdit,
+        ignoreGlobalAlpha = opts.ignoreGlobalAlpha,
     }
     meta.box = CreateElementBox(id, meta)
     self.elements[id] = meta
@@ -391,6 +393,20 @@ function EM:NudgeSelected(dx, dy)
     end
 end
 
+function EM:ApplyGlobalAlpha(alpha, hideOOC)
+    if self.active then return end
+    for _, meta in pairs(self.elements) do
+        if meta.frame and not meta.ignoreGlobalAlpha then
+            local fr = meta.frame
+            if hideOOC then
+                fr:SetAlpha(0)
+            else
+                fr:SetAlpha(alpha)
+            end
+        end
+    end
+end
+
 function EM:SetActive(active)
     if active and InCombatLockdown() then
         HUD:Print("Edit mode cannot be opened in combat.")
@@ -415,9 +431,15 @@ function EM:SetActive(active)
         end)
         self:RefreshToolbar()
         for id, meta in pairs(self.elements) do
-            if meta.onEditToggle then meta.onEditToggle(true) end
-            self:SyncBoxToFrame(id)
-            meta.box:Show()
+            local showEl = (not meta.shouldShowInEdit) or (meta.shouldShowInEdit() == true)
+            if showEl then
+                if meta.frame then meta.frame:SetAlpha(1.0) end
+                if meta.onEditToggle then meta.onEditToggle(true) end
+                self:SyncBoxToFrame(id)
+                meta.box:Show()
+            else
+                meta.box:Hide()
+            end
         end
         HUD:WakeUpdate()
         HUD:UpdateVisibilityAndAlpha()

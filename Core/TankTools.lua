@@ -150,6 +150,7 @@ function TT:Init()
             group = nil,
             getDefaultPos = function() return 0, 152 end,
             settingsTab = "tank",
+            shouldShowInEdit = function() return TT:IsTankSpecActive() end,
             onEditToggle = function(active)
                 if active and TT:IsTankSpecActive() then
                     f.sub:SetText("Defias Thug is on Healbot!")

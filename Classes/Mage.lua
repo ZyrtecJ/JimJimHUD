@@ -887,7 +887,7 @@ local function BuildPriorityList()
             Add("FROSTBOLT", nil)
         end
     elseif not HUD.inCombat and db.buffReminders then
-        if not GetCastAura("armor") then Add(GetPreferredArmor(), "armor") end
+        if not GetCastAura("armor") then Add(GetPreferredArmor(), "") end
         if not GetCastAura("intellect") then Add("ARCANE_INTELLECT", "intellect") end
     end
     return list
@@ -977,6 +977,9 @@ local function CreateCrystalTile(parent, size)
     tag:SetShadowOffset(1, -1)
     tag:SetShadowColor(0, 0, 0, 1)
     f.tag = tag
+    if HUD.AttachIconTooltip then
+        HUD:AttachIconTooltip(f, function(self) return self._tipInfo end)
+    end
 
     return f
 end
@@ -1063,8 +1066,10 @@ function M:RefreshGroupBuffsPanel()
     if not show then
         for i = 1, 9 do panel.rows[i]:Hide() end
         panel:SetHeight(24)
+        panel:Hide()
         return
     end
+    panel:Show()
 
     local rows = (inGrp and BuildGroupBuffSummary()) or {
         { class = "WARRIOR", count = 2, intMissing = 0, firstUnit = "player" },
@@ -1722,7 +1727,11 @@ function M:OnUpdate(elapsed)
         for _, r in ipairs(REAGENTS) do
             if (state.reagentCounts[r.id] or 0) < r.warnAt then lowReag = lowReag + 1 end
         end
-        self.statusFrame.reagentText:SetText(lowReag > 0 and ("|cffffaa44+" .. lowReag .. " low|r") or "")
+        if lowReag > 0 and (HUD.inCombat or IsHostileTarget() or state.editShown) then
+            self.statusFrame.reagentText:SetText("|cffffaa44+" .. lowReag .. " low|r")
+        else
+            self.statusFrame.reagentText:SetText("")
+        end
     end
 
     -- 6. Spec Priority Row
@@ -1738,7 +1747,8 @@ function M:OnUpdate(elapsed)
                 tile.glow:SetVertexColor(col[1], col[2], col[3])
                 tile.glow:SetAlpha((i == 1 and ent.reason) and (0.45 + 0.30 * math.sin(now * 6)) or 0)
                 tile.keyText:SetText((db.showKeybinds ~= false) and C.FindSpellKeybind(SPELLS[ent.key].name) or "")
-                tile.tag:SetText((i == 1 and ent.reason) and ent.reason:upper() or "")
+                tile.tag:SetText((i == 1 and ent.reason and ent.reason ~= "") and ent.reason:upper() or "")
+                tile._tipInfo = { spellName = SPELLS[ent.key].name, title = SPELLS[ent.key].name, desc = (ent.reason and ent.reason ~= "") and ("Priority: " .. ent.reason) or "Next recommended cast" }
                 tile:Show()
             else
                 tile:Hide()
@@ -1800,6 +1810,7 @@ function M:OnUpdate(elapsed)
                 tile.icon:SetDesaturated(rem > 0.1)
                 tile.num:SetText(rem > 0.1 and FormatShortTime(rem) or "")
                 tile.keyText:SetText((db.showKeybinds ~= false) and C.FindSpellKeybind(SPELLS[def.key].name) or "")
+                tile._tipInfo = { spellName = SPELLS[def.key].name, title = SPELLS[def.key].name, desc = (rem > 0.1) and "Cooldown active" or "Ready" }
                 tile:Show()
             end
         end

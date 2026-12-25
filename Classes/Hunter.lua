@@ -442,6 +442,9 @@ local function CreateCrosshairTile(parent, size)
     keyText:SetPoint("TOPLEFT", 2, -1); keyText:SetTextColor(1, 0.94, 0.65)
     keyText:SetShadowOffset(1, -1); keyText:SetShadowColor(0, 0, 0, 1)
     f.keyText = keyText
+    if HUD.AttachIconTooltip then
+        HUD:AttachIconTooltip(f, function(self) return self._tipInfo end)
+    end
 
     return f
 end
@@ -523,6 +526,7 @@ function H:Init(parentAnchor)
     rBar.clipLine = clipLine
     local rText = rBar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     rText:SetPoint("CENTER")
+    local rfnt = rText:GetFont(); if rfnt then rText:SetFont(rfnt, 10, "OUTLINE") end
     rBar.text = rText
     -- Melee weave lane (bottom 8px: emerald = Raptor ready, white = auto weave)
     local mBar = CreateFrame("StatusBar", nil, swFrame)
@@ -557,13 +561,14 @@ function H:Init(parentAnchor)
     end
     rf.label = rf:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     rf.label:SetPoint("CENTER")
+    local lfnt = rf.label:GetFont(); if lfnt then rf.label:SetFont(lfnt, 10, "OUTLINE") end
     rf.label:SetShadowOffset(1, -1); rf.label:SetShadowColor(0, 0, 0, 1)
     self.rangeFrame = rf
 
-    -- 6. Pet Status & Happiness Bar (ht_pet)
+    -- 6. Pet Status & Happiness Bar (ht_pet — sleek full-width bar aligned below Swing!)
     local petFrame = CreateFrame("Frame", "JimJimHUDHunterPet", UIParent, C.BACKDROP_TEMPLATE)
-    petFrame:SetSize(164, 22)
-    petFrame:SetPoint("CENTER", UIParent, "CENTER", -148, -124)
+    petFrame:SetSize(256, 18)
+    petFrame:SetPoint("CENTER", UIParent, "CENTER", 0, -172)
     if petFrame.SetBackdrop then
         petFrame:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
         petFrame:SetBackdropColor(0.04, 0.06, 0.04, 0.88)
@@ -572,15 +577,17 @@ function H:Init(parentAnchor)
     petFrame.bar = CreateFrame("StatusBar", nil, petFrame)
     petFrame.bar:SetPoint("TOPLEFT", 2, -2); petFrame.bar:SetPoint("BOTTOMRIGHT", -2, 2)
     petFrame.bar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+    petFrame.bar:SetStatusBarColor(THEME.emerald[1], THEME.emerald[2], THEME.emerald[3], 0.90)
     petFrame.bar:SetMinMaxValues(0, 100)
     petFrame.text = petFrame.bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     petFrame.text:SetPoint("CENTER")
+    local pfnt = petFrame.text:GetFont(); if pfnt then petFrame.text:SetFont(pfnt, 10, "OUTLINE") end
     self.petFrame = petFrame
 
-    -- 7. Cooldown Grid (ht_cooldowns, up to 10 icons)
+    -- 7. Cooldown Grid (ht_cooldowns, up to 10 icons, centered clear of unit frames!)
     local cdFrame = CreateFrame("Frame", "JimJimHUDHunterCDs", UIParent)
     cdFrame:SetSize(336, 36)
-    cdFrame:SetPoint("CENTER", UIParent, "CENTER", 0, -184)
+    cdFrame:SetPoint("CENTER", UIParent, "CENTER", 0, -206)
     cdFrame.tiles = {}
     for i = 1, 10 do
         local tile = CreateCrosshairTile(cdFrame, 30)
@@ -622,11 +629,11 @@ function H:Init(parentAnchor)
                 onEditToggle = function(active) state.editShown = active; if active then fr:Show() end end,
             })
         end
-        Reg("ht_swing",     swFrame,    "Auto Shot & Melee Bars",  0, -148, "ht_core")
-        Reg("ht_range",     rf,         "Range & Dead Zone Bar",   0, -118, "ht_range")
-        Reg("ht_pet",       petFrame,   "Pet Health & Happiness",-148,-124, "ht_pet")
-        Reg("ht_cooldowns", cdFrame,    "Hunter Cooldowns",        0, -184, "ht_cd")
-        Reg("ht_auras",     auraFrame,  "Aspect / Sting / Ammo",   0,  146, "ht_auras")
+        Reg("ht_swing",     swFrame,    "Auto Shot & Melee Bars",  0, -142, "ht_core")
+        Reg("ht_range",     rf,         "Range & Dead Zone Bar",   0, -116, "ht_range")
+        Reg("ht_pet",       petFrame,   "Pet Health & Happiness",  0, -172, "ht_pet")
+        Reg("ht_cooldowns", cdFrame,    "Hunter Cooldowns",        0, -206, "ht_cd")
+        Reg("ht_auras",     auraFrame,  "Aspect / Sting / Ammo",   0,  148, "ht_auras")
         Reg("ht_warnings",  warnFrame,  "Hunter Warnings",         0,  104, "ht_pet")
     end
 
@@ -878,8 +885,10 @@ function H:OnUpdate(elapsed)
         elseif state.loneWolf and not state.editShown then
             self.petFrame:Hide()
         elseif state.editShown then
+            self.petFrame.bar:SetStatusBarColor(THEME.emerald[1], THEME.emerald[2], THEME.emerald[3], 0.88)
             self.petFrame.bar:SetValue(80); self.petFrame.text:SetText("PET 80%"); self.petFrame:Show()
         else
+            self.petFrame.bar:SetStatusBarColor(THEME.amber[1], THEME.amber[2], THEME.amber[3], 0.82)
             self.petFrame.bar:SetValue(0); self.petFrame.text:SetText("|cffffaa44NO PET|r"); self.petFrame:Show()
         end
     end
@@ -913,31 +922,51 @@ function H:OnUpdate(elapsed)
                 tile.icon:SetDesaturated(onCD == true)
                 tile.num:SetText((rem and rem > 0.1) and FormatShort(rem) or "")
                 tile.keyText:SetText((db.showKeybinds ~= false) and C.FindSpellKeybind(def.name) or "")
+                tile._tipInfo = { spellID = def.id, spellName = def.name, desc = onCD and "Cooldown active" or "Ready" }
                 tile:Show()
             end
         end
         for j = idx + 1, 10 do self.cdFrame.tiles[j]:Hide() end
+        if idx > 0 then
+            local tw = idx * 34 - 4
+            for i = 1, idx do
+                local t = self.cdFrame.tiles[i]
+                t:ClearAllPoints()
+                t:SetPoint("LEFT", self.cdFrame, "LEFT", (self.cdFrame:GetWidth() - tw) * 0.5 + (i - 1) * 34, 0)
+            end
+        end
     end
 
-    -- 7. Aspect / Trueshot / Sting / Mark / Ammo Row
+    -- 7. Aspect / Trueshot / Sting / Mark / Ammo Row (dynamically centered, zero overlap!)
     if db.showAuras ~= false then
         local idx = 0
-        local function PushTile(tex, col, txt, desat)
+        local function PushTile(tex, col, txt, desat, tip)
             if idx >= 6 then return end
             idx = idx + 1
             local t = self.auraFrame.tiles[idx]
             t.icon:SetTexture(tex); t.ring:SetVertexColor(col[1], col[2], col[3])
-            t.num:SetText(txt or ""); t.icon:SetDesaturated(desat == true); t:Show()
+            t.num:SetText(txt or ""); t.icon:SetDesaturated(desat == true)
+            t._tipInfo = tip
+            t:Show()
         end
-        PushTile(state.activeAspect and (C.GetSpellTexture(state.activeAspect) or 136076) or 136076, state.activeAspect and THEME.emerald or THEME.deadRed, state.activeAspect and "" or "!", not state.activeAspect)
-        if state.targetMark then PushTile(C.GetSpellTexture(SPELL_MARK) or 132212, THEME.gold, "MK", false) end
-        if state.targetSting then PushTile(C.GetSpellTexture(state.targetSting) or 132204, THEME.emerald, "", false) end
-        if state.rapidFireExp > now then PushTile(C.GetSpellTexture(SPELL_RAPID_FIRE) or 132208, THEME.gold, FormatShort(state.rapidFireExp - now), false) end
+        PushTile(state.activeAspect and (C.GetSpellTexture(state.activeAspect) or 136076) or 136076, state.activeAspect and THEME.emerald or THEME.deadRed, state.activeAspect and "" or "!", not state.activeAspect,
+            { spellName = state.activeAspect, title = state.activeAspect or "No Aspect Active", desc = state.activeAspect and "Active Hunter Aspect" or "Activate an Aspect!" })
+        if state.targetMark then PushTile(C.GetSpellTexture(SPELL_MARK) or 132212, THEME.gold, "MK", false, { spellID = SPELL_MARK, title = "Hunter's Mark", desc = "Active on your target" }) end
+        if state.targetSting then PushTile(C.GetSpellTexture(state.targetSting) or 132204, THEME.emerald, "", false, { spellName = state.targetSting, title = state.targetSting, desc = "Active Sting on target" }) end
+        if state.rapidFireExp > now then PushTile(C.GetSpellTexture(SPELL_RAPID_FIRE) or 132208, THEME.gold, FormatShort(state.rapidFireExp - now), false, { spellID = SPELL_RAPID_FIRE, title = "Rapid Fire", desc = "Attack speed burst active" }) end
         if state.ammoCount ~= nil then
             local low = state.ammoCount < (db.ammoThreshold or 400)
-            PushTile(state.ammoIcon, low and THEME.deadRed or THEME.amber, tostring(state.ammoCount), false)
+            PushTile(state.ammoIcon, low and THEME.deadRed or THEME.amber, tostring(state.ammoCount), false, { title = "Ammo Count", desc = low and ("Low ammo! Below " .. (db.ammoThreshold or 400)) or "Arrows / bullets remaining" })
         end
         for j = idx + 1, 6 do self.auraFrame.tiles[j]:Hide() end
+        if idx > 0 then
+            local tw = idx * 38 - 6
+            for i = 1, idx do
+                local t = self.auraFrame.tiles[i]
+                t:ClearAllPoints()
+                t:SetPoint("LEFT", self.auraFrame, "LEFT", (self.auraFrame:GetWidth() - tw) * 0.5 + (i - 1) * 38, 0)
+            end
+        end
     end
 
     -- 8. Alert Warnings Line

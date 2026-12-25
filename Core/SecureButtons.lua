@@ -248,6 +248,8 @@ function SB:CreateMedallion(parent, name, size, ringColor, ringTexture)
     end)
 
     btn:SetScript("OnEnter", function(self)
+        if JimJimHUDDB and JimJimHUDDB.showIconTooltips == false then return end
+        if HUD.EditMode and HUD.EditMode:IsActive() then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         local shown = false
         if self.spellID then

@@ -495,6 +495,9 @@ local function MakeIconTile(parent, name, size, color)
     local sub = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); sub:SetPoint("TOP", f, "BOTTOM", 0, -2); sub:SetShadowOffset(1, -1)
     local kb = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall"); kb:SetPoint("TOPRIGHT", -1, -1); kb:SetShadowOffset(1, -1)
     f.glow = glow; f.icon = ic; f.cooldown = cd; f.bar = bar; f.num = num; f.sub = sub; f.kb = kb
+    if HUD.AttachIconTooltip then
+        HUD:AttachIconTooltip(f, function(self) return self._tipInfo end)
+    end
     return f
 end
 
@@ -823,7 +826,7 @@ function S:OnUpdate(elapsed)
     end
 
     -- 4. Shields, Weapon Imbue & Maelstrom Weapon
-    if db.showShield then
+    if db.showShield and ((#state.knownShields > 0) or state.activeShield or state.editShown or HUD.testMode) then
         local sh = FindEntry(SHIELDS, state.activeShield) or state.knownShields[1]
         if sh then self.shieldTile.icon:SetTexture(sh.icon) end
         if state.activeShield then
@@ -834,11 +837,13 @@ function S:OnUpdate(elapsed)
             local idle = (db.shieldIdleWhen == "2PLUS" and state.shieldCharges >= 2)
             self.shieldTile:SetAlpha(idle and 0.40 or 1.0)
             self.shieldTile.glow:SetAlpha(0)
+            self.shieldTile._tipInfo = { spellName = state.activeShield, title = state.activeShield, desc = state.shieldCharges .. " charges remaining" }
         else
             self.shieldTile.icon:SetDesaturated(true); self.shieldTile.num:SetText(""); self.shieldTile.bar:Hide()
             self.shieldTile:SetAlpha(1.0)
             self.shieldTile.glow:SetVertexColor(THEME.warnRed[1], THEME.warnRed[2], THEME.warnRed[3])
             self.shieldTile.glow:SetAlpha(HUD.inCombat and (0.5 + 0.4 * math.sin(now * 6)) or 0.25)
+            self.shieldTile._tipInfo = { spellName = sh and sh.name, title = sh and sh.name or "Shield", desc = "Missing shield buff!" }
         end
         self.shieldTile:Show()
     else

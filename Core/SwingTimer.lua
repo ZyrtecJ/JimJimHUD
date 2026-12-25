@@ -133,6 +133,9 @@ function ST:Init()
             group = nil,
             getDefaultPos = function() return 0, -185 end,
             settingsTab = "swing",
+            shouldShowInEdit = function()
+                return not (HUD.activeModule and HUD.activeModule.capabilities and HUD.activeModule.capabilities.usesSwingTimer == false)
+            end,
             onEditToggle = function(active)
                 ST.editShown = active
                 if active then

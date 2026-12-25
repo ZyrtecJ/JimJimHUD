@@ -566,6 +566,11 @@ function P:Init(anchor)
     self.sealArc = AE:CreateSleekArc(self.root, { name = "JJHPalSealArc", position = "LEFT", radius = 148, thickness = 15, color = { 1, 0.82, 0.24 } })
     self.sealArc:CreateSquarePips(3, 9)
     self.sealArc:Hide()
+    if HUD.AttachIconTooltip and self.sealArc.iconFrame then
+        HUD:AttachIconTooltip(self.sealArc.iconFrame, function()
+            return { spellName = state.activeSeal, title = state.activeSeal or "Active Seal", desc = "Curved timer for your active Paladin Seal." }
+        end)
+    end
 
     self.sealArcMirror = AE:CreateSleekArc(self.root, { name = "JJHPalSealArcMirror", position = "RIGHT", radius = 148, thickness = 15, color = { 1, 0.82, 0.24 } })
     self.sealArcMirror:SetPartsShown(true, false, false)
@@ -603,6 +608,11 @@ function P:Init(anchor)
     self.hsArc = AE:CreateSleekArc(self.root, { name = "JJHPalHSArc", position = "RIGHT", radius = 148, thickness = 15, color = { 0.42, 0.84, 1.00 } })
     self.hsArc:CreateSquarePips(4, 8)
     self.hsArc:Hide()
+    if HUD.AttachIconTooltip and self.hsArc.iconFrame then
+        HUD:AttachIconTooltip(self.hsArc.iconFrame, function()
+            return { spellName = "Holy Shield", title = "Holy Shield", desc = "Remaining time and block charges." }
+        end)
+    end
 
     -- 3. Holy Support Sleek Arcs (Infusion of Light & Light's Vigil)
     self.infArc = AE:CreateSleekArc(self.root, { name = "JJHPalInfArc", position = "TOP", radius = 148, thickness = 14, color = { 1.00, 0.90, 0.56 } })

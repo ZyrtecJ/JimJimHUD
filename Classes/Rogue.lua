@@ -193,7 +193,12 @@ end
 local function GetCharDB()
     if not JimJimHUDCharDB then JimJimHUDCharDB = {} end
     if type(JimJimHUDCharDB.rogue) ~= "table" then
-        JimJimHUDCharDB.rogue = { scheme = "nightman", venomDur = 6.0 }
+        JimJimHUDCharDB.rogue = { scheme = "gold", venomDur = 6.0, migratedGold = true }
+    elseif not JimJimHUDCharDB.rogue.migratedGold then
+        if JimJimHUDCharDB.rogue.scheme == "nightman" then
+            JimJimHUDCharDB.rogue.scheme = "gold"
+        end
+        JimJimHUDCharDB.rogue.migratedGold = true
     end
     return JimJimHUDCharDB.rogue
 end
@@ -205,8 +210,8 @@ local function GetImmuneStore()
 end
 
 local function Pal()
-    local k = GetCharDB().scheme or "nightman"
-    return SCHEMES[k] or SCHEMES.nightman
+    local k = GetCharDB().scheme or "gold"
+    return SCHEMES[k] or SCHEMES.gold
 end
 
 local CP_TYPE = (Enum and Enum.PowerType and Enum.PowerType.ComboPoints) or 4
@@ -848,6 +853,9 @@ local function CreateDaggerTile(parent, size)
     keyText:SetPoint("TOPLEFT", 2, -1); keyText:SetTextColor(1, 0.94, 0.65)
     keyText:SetShadowOffset(1, -1); keyText:SetShadowColor(0, 0, 0, 1)
     f.keyText = keyText
+    if HUD.AttachIconTooltip then
+        HUD:AttachIconTooltip(f, function(self) return self._tipInfo end)
+    end
 
     return f
 end
@@ -1801,25 +1809,31 @@ function RG:OnUpdate(elapsed)
         end
     end
 
-    -- 7. Cooldown Row
+    -- 7. Cooldown Row (skip unequipped trinkets + dynamically center!)
     if db.showCooldowns ~= false then
         local idx = 0
         for _, def in ipairs(state.knownCDs) do
             if idx < 10 then
+                local skip = false
                 local onCD, rem, tex = false, 0, def.icon
                 if def.kind == "slot" then
-                    if GetInventoryItemTexture then tex = GetInventoryItemTexture("player", def.slot) or 134400 end
-                    if GetInventoryItemCooldown then
-                        local ok, st, dr = pcall(GetInventoryItemCooldown, "player", def.slot)
-                        if ok and not C.IsSecret(st) and not C.IsSecret(dr) then
-                            st, dr = C.SafeNumber(st) or 0, C.SafeNumber(dr) or 0
-                            if st > 0 and dr > 1.5 then onCD = true; rem = math.max(0, (st + dr) - now) end
+                    local itemID = GetInventoryItemID and GetInventoryItemID("player", def.slot)
+                    if not itemID or C.IsSecret(itemID) then
+                        skip = true
+                    else
+                        if GetInventoryItemTexture then tex = GetInventoryItemTexture("player", def.slot) or 134400 end
+                        if GetInventoryItemCooldown then
+                            local ok, st, dr = pcall(GetInventoryItemCooldown, "player", def.slot)
+                            if ok and not C.IsSecret(st) and not C.IsSecret(dr) then
+                                st, dr = C.SafeNumber(st) or 0, C.SafeNumber(dr) or 0
+                                if st > 0 and dr > 1.5 then onCD = true; rem = math.max(0, (st + dr) - now) end
+                            end
                         end
                     end
                 else
                     onCD, rem = C.ApplySpellCooldown(nil, nil, def.name)
                 end
-                local show = (db.cdMode == "always") or (db.cdMode == "oncd" and onCD) or (db.cdMode == "ready" and not onCD)
+                local show = (not skip) and ((db.cdMode == "always") or (db.cdMode == "oncd" and onCD) or (db.cdMode == "ready" and not onCD))
                 if show then
                     idx = idx + 1
                     local tile = self.cdFrame.tiles[idx]
@@ -1828,11 +1842,20 @@ function RG:OnUpdate(elapsed)
                     tile.icon:SetDesaturated(onCD == true)
                     tile.num:SetText((rem and rem > 0.1) and FormatShort(rem) or "")
                     tile.keyText:SetText((def.kind == "spell" and db.showKeybinds ~= false) and C.FindSpellKeybind(def.name) or "")
+                    tile._tipInfo = { spellName = (def.kind == "spell") and def.name or nil, title = def.name, desc = onCD and "Cooldown active" or "Ready" }
                     tile:Show()
                 end
             end
         end
         for j = idx + 1, 10 do self.cdFrame.tiles[j]:Hide() end
+        if idx > 0 then
+            local tw = idx * 34 - 4
+            for i = 1, idx do
+                local t = self.cdFrame.tiles[i]
+                t:ClearAllPoints()
+                t:SetPoint("LEFT", self.cdFrame, "LEFT", (self.cdFrame:GetWidth() - tw) * 0.5 + (i - 1) * 34, 0)
+            end
+        end
     end
 
     -- 8. Expanded 5-Row Buff Timer Bars

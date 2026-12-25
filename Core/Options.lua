@@ -612,40 +612,55 @@ local function BuildGeneralSpecTab(panel)
         function() return math.floor(((JimJimHUDDB.alphaOOC or 0.25) * 100) + 0.5) end,
         function(v) JimJimHUDDB.alphaOOC = v / 100; HUD:UpdateVisibilityAndAlpha() end)
 
-    O.CreateSectionHeader(panel, "Optional Outer Health & Mana Arcs", 0, -152, 452)
-    O.CreateToggle(panel, "Show Health & Mana Arcs", "Off by default. Outer curved bars hugging both sides.", 0, -176, 214,
+    O.CreateToggle(panel, "Hide HUD Out of Combat", "Completely hide HUD when idle out of combat.", 0, -142, 214,
+        function() return JimJimHUDDB.hideOOC == true end,
+        function(v) JimJimHUDDB.hideOOC = v; HUD:UpdateVisibilityAndAlpha() end)
+    O.CreateToggle(panel, "Show OOC on Enemy Target", "Stay full opacity when targeting an enemy.", 234, -142, 214,
+        function() return JimJimHUDDB.oocShowOnTarget ~= false end,
+        function(v) JimJimHUDDB.oocShowOnTarget = v; HUD:UpdateVisibilityAndAlpha() end)
+
+    O.CreateDropdown(panel, "Arc Style", "Sleek Thin (recommended) or Classic Thick arcs.", 0, -170, 214,
+        { { value = "thin", label = "Sleek Thin (Default)" }, { value = "thick", label = "Classic Thick" } },
+        function() return JimJimHUDDB.arcStyle or "thin" end,
+        function(v) JimJimHUDDB.arcStyle = v; HUD:ApplyLayout() end)
+    O.CreateToggle(panel, "Icon Hover Tooltips", "Show spell & purpose tooltips on HUD icons.", 234, -170, 214,
+        function() return JimJimHUDDB.showIconTooltips ~= false end,
+        function(v) JimJimHUDDB.showIconTooltips = v end)
+
+    O.CreateSectionHeader(panel, "Optional Outer Health & Mana Arcs", 0, -204, 452)
+    O.CreateToggle(panel, "Show Health & Mana Arcs", "Off by default. Outer curved bars hugging both sides.", 0, -226, 214,
         function() return JimJimHUDDB.showResourceArcs == true end,
         function(v) JimJimHUDDB.showResourceArcs = v; HUD:ApplyLayout() end)
-    O.CreateToggle(panel, "Show Resource % Text", "Show percentage/value text on outer bars.", 234, -176, 214,
+    O.CreateToggle(panel, "Show Resource % Text", "Show percentage/value text on outer bars.", 234, -226, 214,
         function() return JimJimHUDDB.showResourceText ~= false end,
         function(v) JimJimHUDDB.showResourceText = v; HUD:ApplyLayout() end)
 
-    O.CreateSectionHeader(panel, "Specialization Detection", 0, -214, 452)
+    O.CreateSectionHeader(panel, "Specialization Detection", 0, -260, 452)
     local infoFS = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    infoFS:SetPoint("TOPLEFT", 0, -238)
+    infoFS:SetPoint("TOPLEFT", 0, -282)
     local choices = { { value = "AUTO", label = "Auto-Detect" } }
     for _, sp in ipairs(SD.GetClassSpecs()) do
         table.insert(choices, { value = sp, label = sp })
     end
-    O.CreateDropdown(panel, "Spec Override", "Use Auto-Detect, or force a specialization if detection misses.", 0, -262, 232, choices,
+    O.CreateDropdown(panel, "Spec Override", "Use Auto-Detect, or force a specialization if detection misses.", 0, -304, 232, choices,
         function() return (JimJimHUDCharDB and JimJimHUDCharDB.specOverride) or "AUTO" end,
         function(v) SD.SetSpecOverride(v); O:Refresh() end)
 
-    O.CreateActionButton(panel, "Toggle Test Mode", 0, -304, 144, 26, function()
+    O.CreateActionButton(panel, "Toggle Test Mode", 0, -346, 144, 26, function()
         HUD:SetTestMode(not HUD.testMode)
     end)
-    O.CreateActionButton(panel, "Reset Position", 154, -304, 144, 26, function()
+    O.CreateActionButton(panel, "Reset Position", 154, -346, 144, 26, function()
         HUD:ResetPosition()
     end)
-    O.CreateActionButton(panel, "Open Edit Mode", 308, -304, 144, 26, function()
+    O.CreateActionButton(panel, "Open Edit Mode", 308, -346, 144, 26, function()
         HUD.EditMode:Toggle()
     end)
 
-    O.CreateToggle(panel, "Hide UI Error Spam", "Suppress \"There is nothing to attack.\" and similar spam.", 0, -338, 280,
+    O.CreateToggle(panel, "Hide UI Error Spam", "Suppress \"There is nothing to attack.\" and similar spam.", 0, -380, 280,
         function() return JimJimHUDDB.suppressErrorSpam ~= false end,
         function(v) JimJimHUDDB.suppressErrorSpam = v end)
 
-    BuildProfilesBox(panel, -372)
+    BuildProfilesBox(panel, -414)
 
     legacyWidgets.specInfo = infoFS
     panel.Refresh = function()
@@ -791,7 +806,7 @@ function O.AddTab(id, title, iconTex, builderFn)
     return entry
 end
 
-function O:OpenToTab(id)
+function O:OpenToTab(id, silent)
     if not optFrame then BuildFrame() end
     if searchResultsPanel then searchResultsPanel:Hide() end
     activeTabId = id
@@ -810,7 +825,7 @@ function O:OpenToTab(id)
             t.btn.txt:SetTextColor(0.80, 0.80, 0.84)
         end
     end
-    optFrame:Show()
+    if not silent then optFrame:Show() end
     self:Refresh()
 end
 
@@ -1090,7 +1105,7 @@ function BuildFrame()
 
     O:ApplyTheme()
     if tabList[1] then
-        O:OpenToTab(tabList[1].id)
+        O:OpenToTab(tabList[1].id, true)
     end
     return optFrame
 end

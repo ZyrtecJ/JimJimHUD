@@ -3,7 +3,7 @@ local ADDON_NAME, HUD = ...
 local C = HUD.Compat
 local SD = HUD.SpecDetector
 
-HUD.version = "2.8.1"
+HUD.version = "2.9.0"
 HUD.classModules = {}
 HUD.activeModule = nil
 HUD.testMode = false
@@ -17,12 +17,16 @@ local DEFAULT_DB = {
     locked = true,
     scale = 1.0,
     arcRadius = 155,
+    arcStyle = "thin", -- "thin" (Sleek Thin, default) | "thick" (Classic Thick)
     style = "sleek_arcs",
     showClassDesign = true,
     designAlpha = 0.90,
     alphaCombat = 1.0,
     alphaOOC = 0.25,
     hideOOC = false,
+    oocShowOnTarget = true,
+    showIconTooltips = true,
+    migratedV290 = false,
     showResourceArcs = false, -- Disabled by default per user choice
     showResourceText = true,
     showMinimap = true,
@@ -99,6 +103,43 @@ end
 
 function HUD:Print(msg)
     print("|cfff48cbaJimJim|r|cffffd24cHUD|r: " .. tostring(msg))
+end
+
+-- Shared hover tooltip helper for all class HUD icons (respects showIconTooltips & Edit Mode)
+function HUD:AttachIconTooltip(frame, infoFn)
+    if not frame or frame._jjhTipAttached then return end
+    frame._jjhTipAttached = true
+    frame:EnableMouse(true)
+    frame:HookScript("OnEnter", function(self)
+        if JimJimHUDDB and JimJimHUDDB.showIconTooltips == false then return end
+        if HUD.EditMode and HUD.EditMode:IsActive() then return end
+        local info = infoFn and infoFn(self)
+        if not info then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        local shown = false
+        local sid = info.spellID
+        if not sid and info.spellName and C and C.ResolveSpellID then
+            sid = C.ResolveSpellID(info.spellName)
+        end
+        if sid and GameTooltip.SetSpellByID then
+            local ok = pcall(GameTooltip.SetSpellByID, GameTooltip, sid)
+            if ok and GameTooltip:NumLines() > 0 then shown = true end
+        end
+        if not shown and info.itemID and GameTooltip.SetItemByID then
+            local ok = pcall(GameTooltip.SetItemByID, GameTooltip, info.itemID)
+            if ok and GameTooltip:NumLines() > 0 then shown = true end
+        end
+        if not shown then
+            GameTooltip:SetText(info.title or info.spellName or "HUD Icon", 1, 0.86, 0.38)
+        end
+        if info.desc and info.desc ~= "" then
+            GameTooltip:AddLine(info.desc, 0.72, 0.84, 0.96, true)
+        end
+        GameTooltip:Show()
+    end)
+    frame:HookScript("OnLeave", function()
+        GameTooltip:Hide()
+    end)
 end
 
 function HUD:RegisterClassModule(classToken, mod)
@@ -243,23 +284,23 @@ function HUD:UpdateVisibilityAndAlpha()
     if not self.anchor then return end
     if not JimJimHUDDB.enabled or not self.activeModule then
         self.anchor:Hide()
+        if HUD.EditMode then HUD.EditMode:ApplyGlobalAlpha(0, true) end
         return
     end
-    if JimJimHUDDB.hideOOC and (not self.inCombat) and (not self.isCasting) and (not self.testMode) and (not (HUD.EditMode and HUD.EditMode:IsActive())) and JimJimHUDDB.locked then
+    local hasEnemyTarget = (JimJimHUDDB.oocShowOnTarget ~= false)
+        and UnitExists and UnitExists("target")
+        and UnitCanAttack and C.SafeBool(UnitCanAttack("player", "target")) == true
+    local inActive = self.inCombat or self.isCasting or self.testMode or hasEnemyTarget
+        or (HUD.EditMode and HUD.EditMode:IsActive()) or (not JimJimHUDDB.locked)
+    if JimJimHUDDB.hideOOC and (not inActive) then
         self.anchor:Hide()
+        if HUD.EditMode then HUD.EditMode:ApplyGlobalAlpha(0, true) end
         return
     end
     self.anchor:Show()
-    local targetAlpha
-    if self.activeModule.isV2 then
-        -- v2.0 classes manage their own sleek per-element opacity
-        targetAlpha = 1.0
-    else
-        targetAlpha = (self.inCombat or self.isCasting or self.testMode or not JimJimHUDDB.locked)
-            and (JimJimHUDDB.alphaCombat or 1.0)
-            or (JimJimHUDDB.alphaOOC or 0.25)
-    end
+    local targetAlpha = inActive and (JimJimHUDDB.alphaCombat or 1.0) or (JimJimHUDDB.alphaOOC or 0.25)
     self.anchor:SetAlpha(targetAlpha)
+    if HUD.EditMode then HUD.EditMode:ApplyGlobalAlpha(targetAlpha, false) end
 end
 
 function HUD:NotifySpecChanged()
@@ -681,6 +722,7 @@ bootFrame:RegisterEvent("TRAIT_CONFIG_UPDATED")
 bootFrame:RegisterEvent("ACTIVE_TALENT_GROUP_CHANGED")
 bootFrame:RegisterEvent("PLAYER_TALENT_UPDATE")
 bootFrame:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
+bootFrame:RegisterEvent("PLAYER_TARGET_CHANGED")
 
 local rescanPending = false
 local function ScheduleRescan()
@@ -709,6 +751,14 @@ bootFrame:SetScript("OnEvent", function(_, event)
         if not JimJimHUDDB.migratedOOC25 then
             if JimJimHUDDB.alphaOOC == 0.72 then JimJimHUDDB.alphaOOC = 0.25 end
             JimJimHUDDB.migratedOOC25 = true
+        end
+        if not JimJimHUDDB.migratedV290 then
+            JimJimHUDDB.arcStyle = "thin"
+            JimJimHUDDB.showIconTooltips = true
+            JimJimHUDDB.oocShowOnTarget = true
+            if type(JimJimHUDDB.runReport) ~= "table" then JimJimHUDDB.runReport = {} end
+            JimJimHUDDB.runReport.showPill = false
+            JimJimHUDDB.migratedV290 = true
         end
 
         HUD.inCombat = InCombatLockdown() and true or false
@@ -783,6 +833,8 @@ bootFrame:SetScript("OnEvent", function(_, event)
         end
         HUD:UpdateVisibilityAndAlpha()
         HUD:CheckIdleState()
+    elseif event == "PLAYER_TARGET_CHANGED" then
+        HUD:UpdateVisibilityAndAlpha()
     elseif event == "SPELLS_CHANGED" or event == "TRAIT_CONFIG_UPDATED" or event == "ACTIVE_TALENT_GROUP_CHANGED" or event == "PLAYER_TALENT_UPDATE" or event == "PLAYER_EQUIPMENT_CHANGED" then
         ScheduleRescan()
     end

@@ -8,7 +8,7 @@ local RR = HUD.RunReport
 
 local DEFAULT_RR_DB = {
     enabled = true,
-    showPill = true,
+    showPill = false,
     autoShowOnLeave = true,
     trackOpenWorld = false,
 }
@@ -546,8 +546,9 @@ function RR:Init()
             group = nil,
             getDefaultPos = function() return 148, -112 end,
             settingsTab = "runreport",
+            shouldShowInEdit = function() return GetDB().showPill == true end,
             onEditToggle = function(active)
-                if active then RR:UpdatePill(); pill:Show()
+                if active and GetDB().showPill == true then RR:UpdatePill(); pill:Show()
                 else RR:UpdatePill() end
             end,
         })

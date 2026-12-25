@@ -729,6 +729,9 @@ local function CreateNatureTile(parent, size)
     keyText:SetPoint("TOPLEFT", 2, -1); keyText:SetTextColor(1, 0.94, 0.65)
     keyText:SetShadowOffset(1, -1); keyText:SetShadowColor(0, 0, 0, 1)
     f.keyText = keyText
+    if HUD.AttachIconTooltip then
+        HUD:AttachIconTooltip(f, function(self) return self._tipInfo end)
+    end
 
     return f
 end
@@ -1036,10 +1039,10 @@ function DR:Init(parentAnchor)
     lhAnim:Play()
     self.lowHpHost = lowHpHost
 
-    -- 15. Movable Cooldown Row (dr_cooldowns)
+    -- 15. Movable Cooldown Row (dr_cooldowns — centered clear of unit frames!)
     local cdFrame = CreateFrame("Frame", "JimJimHUDDruidCDs", UIParent)
     cdFrame:SetSize(336, 36)
-    cdFrame:SetPoint("CENTER", UIParent, "CENTER", 0, -176)
+    cdFrame:SetPoint("CENTER", UIParent, "CENTER", 0, -208)
     cdFrame.tiles = {}
     for i = 1, 10 do
         local t = CreateNatureTile(cdFrame, 30)
@@ -1051,7 +1054,7 @@ function DR:Init(parentAnchor)
     -- 16. Interactive Secure Shapeshift Bar (dr_forms — ZERO raw :SetAttribute!)
     local formsFrame = CreateFrame("Frame", "JimJimHUDDruidForms", UIParent)
     formsFrame:SetSize(196, 36)
-    formsFrame:SetPoint("CENTER", UIParent, "CENTER", 0, -214)
+    formsFrame:SetPoint("CENTER", UIParent, "CENTER", 0, -172)
     self.formsFrame = formsFrame
     self.formBtns = {}
     for i = 1, 5 do
@@ -1092,8 +1095,8 @@ function DR:Init(parentAnchor)
         Reg("dr_stealth",   stealthFrame,  "Prowl Stealth Eye",         0,   22, "dr_alerts")
         Reg("dr_kick",      bashFrame,     "Bear Bash Interrupt",       0,   68, "dr_alerts")
         Reg("dr_lowhp",     lowHpHost,     "Survival Escape Advisor",   0,  -22, "dr_alerts")
-        Reg("dr_cooldowns", cdFrame,       "Druid Cooldowns",           0, -176, "dr_cd")
-        Reg("dr_forms",     formsFrame,    "Shapeshift Form Bar",       0, -214, "dr_util")
+        Reg("dr_cooldowns", cdFrame,       "Druid Cooldowns",           0, -208, "dr_cd")
+        Reg("dr_forms",     formsFrame,    "Shapeshift Form Bar",       0, -172, "dr_util")
         Reg("dr_buffs",     buffBtnsFrame, "OOC Buff Reminders",        0,  106, "dr_util")
     end
 
@@ -1579,25 +1582,31 @@ function DR:OnUpdate(elapsed)
         self.lowHpHost:Hide()
     end
 
-    -- 14. Movable Cooldown Row
+    -- 14. Movable Cooldown Row (skip unequipped trinkets + dynamically center!)
     if db.showCooldowns ~= false then
         local idx = 0
         for _, def in ipairs(state.knownCDs) do
             if idx < 10 then
+                local skip = false
                 local onCD, rem, tex = false, 0, def.icon
                 if def.kind == "slot" then
-                    if GetInventoryItemTexture then tex = GetInventoryItemTexture("player", def.slot) or 134400 end
-                    if GetInventoryItemCooldown then
-                        local ok, st, dr = pcall(GetInventoryItemCooldown, "player", def.slot)
-                        if ok and not C.IsSecret(st) and not C.IsSecret(dr) then
-                            st, dr = C.SafeNumber(st) or 0, C.SafeNumber(dr) or 0
-                            if st > 0 and dr > 1.5 then onCD = true; rem = math.max(0, (st + dr) - now) end
+                    local itemID = GetInventoryItemID and GetInventoryItemID("player", def.slot)
+                    if not itemID or C.IsSecret(itemID) then
+                        skip = true
+                    else
+                        if GetInventoryItemTexture then tex = GetInventoryItemTexture("player", def.slot) or 134400 end
+                        if GetInventoryItemCooldown then
+                            local ok, st, dr = pcall(GetInventoryItemCooldown, "player", def.slot)
+                            if ok and not C.IsSecret(st) and not C.IsSecret(dr) then
+                                st, dr = C.SafeNumber(st) or 0, C.SafeNumber(dr) or 0
+                                if st > 0 and dr > 1.5 then onCD = true; rem = math.max(0, (st + dr) - now) end
+                            end
                         end
                     end
                 else
                     onCD, rem = C.ApplySpellCooldown(nil, nil, def.name)
                 end
-                local show = (db.cdMode == "always") or (db.cdMode == "oncd" and onCD) or (db.cdMode == "ready" and not onCD)
+                local show = (not skip) and ((db.cdMode == "always") or (db.cdMode == "oncd" and onCD) or (db.cdMode == "ready" and not onCD))
                 if show then
                     idx = idx + 1
                     local tile = self.cdFrame.tiles[idx]
@@ -1606,11 +1615,20 @@ function DR:OnUpdate(elapsed)
                     tile.icon:SetDesaturated(onCD == true)
                     tile.num:SetText((rem and rem > 0.1) and FormatShort(rem) or "")
                     tile.keyText:SetText((def.kind == "spell" and db.showKeybinds ~= false) and C.FindSpellKeybind(def.name) or "")
+                    tile._tipInfo = { spellName = (def.kind == "spell") and def.name or nil, title = def.name, desc = onCD and "Cooldown active" or "Ready" }
                     tile:Show()
                 end
             end
         end
         for j = idx + 1, 10 do self.cdFrame.tiles[j]:Hide() end
+        if idx > 0 then
+            local tw = idx * 34 - 4
+            for i = 1, idx do
+                local t = self.cdFrame.tiles[i]
+                t:ClearAllPoints()
+                t:SetPoint("LEFT", self.cdFrame, "LEFT", (self.cdFrame:GetWidth() - tw) * 0.5 + (i - 1) * 34, 0)
+            end
+        end
     end
 
     -- 15. Highlight active Shapeshift Form medallion + pulse OOC buffs

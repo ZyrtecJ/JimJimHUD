@@ -513,6 +513,11 @@ function W:Init(anchor)
     local sTime = shoutF:CreateFontString(nil, "OVERLAY", "GameFontNormal"); sTime:SetPoint("TOP", shoutF, "BOTTOM", 0, -3); sTime:SetShadowOffset(1, -1)
     local sMiss = shoutF:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall"); sMiss:SetPoint("TOP", sTime, "BOTTOM", 0, -2); sMiss:SetTextColor(1, 0.45, 0.35)
     shoutF.icon = sIc; shoutF.kb = sKB; shoutF.timer = sTime; shoutF.missing = sMiss
+    if HUD.AttachIconTooltip then
+        HUD:AttachIconTooltip(shoutF, function()
+            return { spellName = "Battle Shout", title = "Battle Shout", desc = "Attack Power shout timer & reminder." }
+        end)
+    end
     self.shoutFrame = shoutF
 
     -- 3. Reactive Proc Row (with live keybinds + wrong-stance cues!)
@@ -530,6 +535,11 @@ function W:Init(anchor)
         local kb = pf:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); kb:SetPoint("BOTTOMRIGHT", -2, 2); kb:SetShadowOffset(1, -1)
         local cue = pf:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall"); cue:SetPoint("TOP", pf, "BOTTOM", 0, -2); cue:SetShadowOffset(1, -1)
         pf.icon = ic; pf.kb = kb; pf.cue = cue; pf.def = pd
+        if HUD.AttachIconTooltip then
+            HUD:AttachIconTooltip(pf, function(self)
+                return { spellName = self.def and self.def.name, title = self.def and self.def.name or "Proc", desc = "Reactive Warrior proc." }
+            end)
+        end
         pf:Hide()
         self.procIcons[i] = pf
     end
@@ -569,6 +579,9 @@ function W:Init(anchor)
         local ic = uf:CreateTexture(nil, "ARTWORK"); ic:SetPoint("TOPLEFT", 2, -2); ic:SetPoint("BOTTOMRIGHT", -2, 2); ic:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         local tm = uf:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); tm:SetPoint("CENTER"); tm:SetShadowOffset(1, -1)
         uf.icon = ic; uf.time = tm; uf:Hide()
+        if HUD.AttachIconTooltip then
+            HUD:AttachIconTooltip(uf, function(self) return self._tipInfo end)
+        end
         self.upIcons[i] = uf
     end
 
