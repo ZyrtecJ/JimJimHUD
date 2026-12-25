@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.0.4 (2026-12-24)
+
+- **Exact Swing Timer Sync via `PLAYER_SWING`**: Switched the melee swing arc from estimated `PLAYER_ENTER_COMBAT` cadence to WoW Forever's native server-authoritative `PLAYER_SWING(swingDuration, swingType)` event so it never starts early when out of melee range and matches Blizzard's built-in `Main Hand` swing timer precisely. Also cleared swing state on cast end instead of guessing a fresh swing.
+- **Low-Level Protection Swing Timer & Hidden Unused Gem Sockets**: Fixed `ArcEngine:SetPipsShown` showing 4 empty dark gem sockets inside the right arc on low-level Paladins who haven't unlocked *Unsealed Wrath* or *Holy Shield* yet, and enabled the live `PLAYER_SWING` arc for low-level Protection Paladins before *Holy Shield* is learned.
+
 ## v1.0.3 (2026-12-24)
 
 - **Right Arc Doubles as a Spell Cast / Channel Bar**: Across all Paladin specs, casting or channeling any spell smoothly takes over the right curved arc (warm gold-to-white fill for casts, sky-blue drain for channels) with spell name, remaining time, and live cast icon in the top-right medallion. Out-of-combat casts automatically pop HUD opacity up to combat level while casting, then fade back to `0.25`. Toggleable via **Right Arc Cast / Channel Bar** in `/jjh` → **Paladin**.

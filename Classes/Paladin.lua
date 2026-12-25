@@ -541,12 +541,9 @@ local function SyncPlayerCast(isChannel)
         state.castStart = 0
         state.castEnd = 0
         HUD:SetCasting(false)
-        -- In Classic/Forever finishing or stopping a cast resets melee swing cadence
-        if wasActive and state.inMeleeSwing then
-            local now = GetTime()
-            RefreshWeaponSpeed()
-            state.swingStart = now
-            state.swingLastEnd = now + state.swingDuration
+        -- In Classic/Forever finishing or stopping a cast clears swing until next real PLAYER_SWING
+        if wasActive then
+            state.swingLastEnd = 0
         end
     end
 end
@@ -647,10 +644,15 @@ local function OnPlayerSpellSucceeded(spellID)
     end
 end
 
--- Record a white melee swing (resets swing timer + builds Unsealed Wrath Echoes!)
-local function OnWhiteSwingHit(didLand)
+-- Record a real white melee swing from server-authoritative PLAYER_SWING
+-- (resets swing timer + builds Unsealed Wrath Echoes!)
+local function OnWhiteSwingHit(didLand, exactDuration)
     local now = GetTime()
-    RefreshWeaponSpeed()
+    if exactDuration and exactDuration > 0 then
+        state.swingDuration = exactDuration
+    else
+        RefreshWeaponSpeed()
+    end
     state.swingStart = now
     state.swingLastEnd = now + state.swingDuration
 
@@ -759,35 +761,39 @@ function P:Init(anchor)
     ev:RegisterEvent("UPDATE_SHAPESHIFT_FORMS")
     ev:RegisterEvent("PLAYER_ENTER_COMBAT")
     ev:RegisterEvent("PLAYER_LEAVE_COMBAT")
+    ev:RegisterEvent("PLAYER_SWING")
     ev:RegisterEvent("PLAYER_TARGET_CHANGED")
 
-    ev:SetScript("OnEvent", function(_, event, unit, _, spellID)
+    ev:SetScript("OnEvent", function(_, event, arg1, arg2, arg3)
         if event == "UNIT_SPELLCAST_SUCCEEDED" then
-            if unit == "player" and spellID then
-                OnPlayerSpellSucceeded(spellID)
+            if arg1 == "player" and arg3 then
+                OnPlayerSpellSucceeded(arg3)
             end
         elseif event == "UNIT_SPELLCAST_START" or event == "UNIT_SPELLCAST_DELAYED" then
-            if unit == "player" then SyncPlayerCast(false) end
+            if arg1 == "player" then SyncPlayerCast(false) end
         elseif event == "UNIT_SPELLCAST_CHANNEL_START" or event == "UNIT_SPELLCAST_CHANNEL_UPDATE" then
-            if unit == "player" then SyncPlayerCast(true) end
+            if arg1 == "player" then SyncPlayerCast(true) end
         elseif event == "UNIT_SPELLCAST_STOP" or event == "UNIT_SPELLCAST_FAILED" or event == "UNIT_SPELLCAST_INTERRUPTED" or event == "UNIT_SPELLCAST_CHANNEL_STOP" then
-            if unit == "player" then SyncPlayerCast(nil) end
+            if arg1 == "player" then SyncPlayerCast(nil) end
         elseif event == "UNIT_AURA" then
-            if unit == "player" and not InCombatLockdown() then
+            if arg1 == "player" and not InCombatLockdown() then
                 SyncBuffsOutOfCombat()
             end
         elseif event == "UPDATE_SHAPESHIFT_FORM" or event == "UPDATE_SHAPESHIFT_FORMS" then
             SyncAuraFromStanceBar()
         elseif event == "UNIT_ATTACK_SPEED" then
             RefreshWeaponSpeed()
+        elseif event == "PLAYER_SWING" then
+            local swingDuration, swingType = arg1, arg2
+            local mainHandType = (Enum and Enum.PlayerSwingType and Enum.PlayerSwingType.MainHand) or 0
+            if (not C.IsSecret(swingType)) and (swingType == nil or swingType == mainHandType) then
+                local dur = C.SafeNumber(swingDuration)
+                OnWhiteSwingHit(true, dur)
+            end
         elseif event == "PLAYER_ENTER_COMBAT" then
             state.inMeleeSwing = true
             RefreshWeaponSpeed()
-            local now = GetTime()
-            if state.swingLastEnd < now then
-                state.swingStart = now
-                state.swingLastEnd = now + state.swingDuration
-            end
+            -- Do NOT start swingStart/swingLastEnd here; wait for server PLAYER_SWING in melee range!
         elseif event == "PLAYER_LEAVE_COMBAT" then
             state.inMeleeSwing = false
         end
@@ -822,7 +828,7 @@ function P:ApplyLayout()
         self.rightArc:SetPipsShown(db.showPips ~= false)
         if state.spec == "Retribution" and (state.hasUnsealedWrath or HUD.testMode) then
             self.rightArc:SetPipCount(3)
-        elseif state.spec == "Protection" then
+        elseif state.spec == "Protection" and (C.IsSpellKnownByName("Holy Shield") or HUD.testMode) then
             self.rightArc:SetPipCount(4)
         else
             self.rightArc:SetPipCount(0)
@@ -1255,14 +1261,11 @@ function P:OnUpdate(elapsed)
             if self.rightCapBtn and self.rightCapDefaultIcon then
                 self.rightCapBtn:SetIcon(self.rightCapDefaultIcon)
             end
-            -- Melee swing timer arc (weapon attack-speed cadence)
-            if state.inMeleeSwing then
-                if now >= state.swingLastEnd then
-                    OnWhiteSwingHit(true)
-                end
-                local swElapsed = math.max(0, now - state.swingStart)
-                local swPct = math.min(1, swElapsed / math.max(0.4, state.swingDuration))
-                local swRem = math.max(0, state.swingDuration - swElapsed)
+            -- Melee swing timer arc (driven strictly by server-authoritative PLAYER_SWING)
+            if state.swingLastEnd > now and (state.swingLastEnd - state.swingStart) > 0.05 then
+                local totalDur = state.swingLastEnd - state.swingStart
+                local swRem = math.max(0, state.swingLastEnd - now)
+                local swPct = math.min(1, math.max(0, (now - state.swingStart) / totalDur))
                 -- Highlight twist window (top 18% of swing)
                 if state.echoCount >= 3 and swPct >= 0.80 then
                     self.rightArc:SetColor(1.0, 0.42, 0.21)
@@ -1319,26 +1322,47 @@ function P:OnUpdate(elapsed)
             if self.rightCapBtn and self.rightCapDefaultIcon then
                 self.rightCapBtn:SetIcon(self.rightCapDefaultIcon)
             end
-            -- Holy Shield Duration Arc + 4 Charge Gems
-            self.rightArc:SetPipCount(db.showPips ~= false and 4 or 0)
-            if state.hsActive and state.hsDuration > 0 then
-                local hsRem = math.max(0, state.hsExpires - now)
-                local hsPct = hsRem / state.hsDuration
-                self.rightArc:SetColor(THEME.guardian[1], THEME.guardian[2], THEME.guardian[3])
-                self.rightArc:SetValue(hsPct)
-                self.rightArc:SetPulse(state.redoubtActive, 1.0, 0.82, 0.30, 0.72)
-                self.rightArc.valueText:SetText(string.format("%.1fs", hsRem))
-                self.rightArc.labelText:SetText(state.redoubtActive and "REDOUBT!" or (state.hasShieldsworn and "SHLDSWRN" or "H-SHIELD"))
-                for i = 1, 4 do
-                    self.rightArc:SetPipState(i, i <= state.hsCharges, THEME.guardian[1], THEME.guardian[2], THEME.guardian[3], state.hsCharges == 1)
+            local hasHS = C.IsSpellKnownByName("Holy Shield") ~= nil
+            if hasHS then
+                -- Holy Shield Duration Arc + 4 Charge Gems
+                self.rightArc:SetPipCount(db.showPips ~= false and 4 or 0)
+                if state.hsActive and state.hsDuration > 0 then
+                    local hsRem = math.max(0, state.hsExpires - now)
+                    local hsPct = hsRem / state.hsDuration
+                    self.rightArc:SetColor(THEME.guardian[1], THEME.guardian[2], THEME.guardian[3])
+                    self.rightArc:SetValue(hsPct)
+                    self.rightArc:SetPulse(state.redoubtActive, 1.0, 0.82, 0.30, 0.72)
+                    self.rightArc.valueText:SetText(string.format("%.1fs", hsRem))
+                    self.rightArc.labelText:SetText(state.redoubtActive and "REDOUBT!" or (state.hasShieldsworn and "SHLDSWRN" or "H-SHIELD"))
+                    for i = 1, 4 do
+                        self.rightArc:SetPipState(i, i <= state.hsCharges, THEME.guardian[1], THEME.guardian[2], THEME.guardian[3], state.hsCharges == 1)
+                    end
+                else
+                    self.rightArc:SetValue(0)
+                    self.rightArc:SetPulse(false)
+                    self.rightArc.valueText:SetText("")
+                    self.rightArc.labelText:SetText(state.redoubtActive and "REDOUBT!" or (HUD.inCombat and "READY" or ""))
+                    for i = 1, 4 do
+                        self.rightArc:SetPipState(i, false)
+                    end
                 end
             else
-                self.rightArc:SetValue(0)
-                self.rightArc:SetPulse(false)
-                self.rightArc.valueText:SetText("")
-                self.rightArc.labelText:SetText(state.redoubtActive and "REDOUBT!" or (HUD.inCombat and "READY" or ""))
-                for i = 1, 4 do
-                    self.rightArc:SetPipState(i, false)
+                -- Low-level Protection before Holy Shield: hide unused sockets & show exact PLAYER_SWING timer!
+                self.rightArc:SetPipCount(0)
+                if state.swingLastEnd > now and (state.swingLastEnd - state.swingStart) > 0.05 then
+                    local totalDur = state.swingLastEnd - state.swingStart
+                    local swRem = math.max(0, state.swingLastEnd - now)
+                    local swPct = math.min(1, math.max(0, (now - state.swingStart) / totalDur))
+                    self.rightArc:SetColor(1.0, 0.86, 0.46)
+                    self.rightArc:SetValue(swPct)
+                    self.rightArc:SetPulse(false)
+                    self.rightArc.valueText:SetText(string.format("%.1fs", swRem))
+                    self.rightArc.labelText:SetText("SWING")
+                else
+                    self.rightArc:SetValue(0)
+                    self.rightArc:SetPulse(false)
+                    self.rightArc.valueText:SetText("")
+                    self.rightArc.labelText:SetText("")
                 end
             end
 

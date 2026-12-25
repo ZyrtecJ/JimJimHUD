@@ -384,6 +384,8 @@ function AE:CreateCurvedArc(parent, config)
         end
         local holder = {
             count = maxCount,
+            visibleCount = 0,
+            enabled = true,
             innerOffset = innerOffset or 28,
             gemSize = gemSize or 20,
             items = {},
@@ -391,6 +393,7 @@ function AE:CreateCurvedArc(parent, config)
         for i = 1, maxCount do
             local pf = CreateFrame("Frame", nil, self)
             pf:SetSize(holder.gemSize * 1.9, holder.gemSize * 1.9)
+            pf:Hide()
 
             local bg = pf:CreateTexture(nil, "BACKGROUND", nil, 1)
             bg:SetTexture(HUD.MEDIA_PATH .. "GemPip")
@@ -428,7 +431,7 @@ function AE:CreateCurvedArc(parent, config)
 
     function arc:LayoutPips()
         if not self.pips then return end
-        local n = self.pips.count
+        local n = (self.pips.visibleCount and self.pips.visibleCount > 0) and self.pips.visibleCount or self.pips.count
         local pipR = self.radius - self.pips.innerOffset
         -- Spread pips symmetrically along the middle 66% of the arc
         local tStart = (n == 1) and 0.5 or 0.22
@@ -442,29 +445,30 @@ function AE:CreateCurvedArc(parent, config)
         end
     end
 
-    function arc:SetPipCount(visibleCount)
+    local function ApplyPipVisibility(self)
         if not self.pips then return end
-        if self.pips.visibleCount == visibleCount then return end
-        self.pips.visibleCount = visibleCount
+        local enabled = (self.pips.enabled ~= false)
+        local vc = self.pips.visibleCount or 0
         for i, item in ipairs(self.pips.items) do
-            if i <= visibleCount then
+            if enabled and i <= vc then
                 item.frame:Show()
             else
                 item.frame:Hide()
             end
         end
+    end
+
+    function arc:SetPipCount(visibleCount)
+        if not self.pips then return end
+        if self.pips.visibleCount == visibleCount then
+            ApplyPipVisibility(self)
+            return
+        end
+        self.pips.visibleCount = visibleCount
+        ApplyPipVisibility(self)
         -- Re-space cleanly based on visible count
         if visibleCount > 0 then
-            local pipR = self.radius - self.pips.innerOffset
-            local tStart = (visibleCount == 1) and 0.5 or 0.24
-            local tEnd = (visibleCount == 1) and 0.5 or 0.76
-            for i = 1, visibleCount do
-                local t = (visibleCount == 1) and 0.5 or Lerp(tStart, tEnd, (i - 1) / (visibleCount - 1))
-                local rad = AngleForT(t)
-                local pf = self.pips.items[i].frame
-                pf:ClearAllPoints()
-                pf:SetPoint("CENTER", self, "CENTER", pipR * math.cos(rad), pipR * math.sin(rad))
-            end
+            self:LayoutPips()
         end
     end
 
@@ -491,9 +495,8 @@ function AE:CreateCurvedArc(parent, config)
 
     function arc:SetPipsShown(shown)
         if not self.pips then return end
-        for _, item in ipairs(self.pips.items) do
-            if shown then item.frame:Show() else item.frame:Hide() end
-        end
+        self.pips.enabled = shown and true or false
+        ApplyPipVisibility(self)
     end
 
     arc:SetGeometry(radius, thickness)
