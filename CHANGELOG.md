@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.0.2 (2026-12-24)
+
+- **Separated Persistent Buffs & Auras from Timed Combat Arcs** *(modeled after PaladinSealHUD, Lightbringer & Pally HUD)*:
+  - Moved **Aura**, **Self-Blessing**, and **Spec Utility** (*Righteous Fury* / *Oath of Light* / *Freedom*) into a clean **Top-Center Buff & Aura Status Dock** (`32px` static status/toggle icons directly below the Spec Pill). Auras never tick or trigger any countdown timer.
+  - Added a dedicated **Top-Right Spec Cap Medallion** mirroring the Seal medallion on the left: **Protection** mounts clickable **Holy Shield**, **Holy** mounts clickable **Light's Vigil** / **Holy Shock** (no longer duplicated in the bottom crescent), and **Retribution** shows your equipped main-hand weapon + *Vengeance* stack badge.
+- **Fixed 0-Mana Aura Triggering the Holy 5-Second Rule Arc**: Added `Compat.SpellCostsMana` so 0-mana toggles like *Devotion Aura* never trigger the FSR countdown. Made the **5-Second Mana Rule Ticker (Holy)** opt-in (disabled by default in the Paladin tab).
+- **Cleaner Idle Out-of-Combat Arcs**: Removed idle `"-- / NO SEAL"`, `"-- / H-SHIELD"`, and `"REGEN"` clutter out of combat so the arcs stay sleek and quiet until you enter combat or activate a seal/proc.
+- **Default Out-of-Combat Opacity → `0.25`**: Lowered `DEFAULT_DB.alphaOOC` from `0.72` to `0.25` (with a one-time migration for existing `0.72` configs) and expanded the slider range down to `0.00`.
+
 ## v1.0.1 (2026-12-24)
 
 - **Fix Forbidden Function Error on WoW Forever (`1.60.1.16001`)**: Removed the forbidden `COMBAT_LOG_EVENT_UNFILTERED` event registration and `CombatLogGetCurrentEventInfo` handler from the Paladin module (which WoW Forever blocks even inside `pcall`). Swing timer and Unsealed Wrath Echo estimation continue smoothly via weapon attack-speed cadence and `UNIT_SPELLCAST_SUCCEEDED`.

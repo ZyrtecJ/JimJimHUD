@@ -465,6 +465,38 @@ function C.IsSpellUsable(spellIDOrName)
     return true, false
 end
 
+-- Returns true only if the given spell costs Mana (power type 0, cost > 0).
+-- Returns false for 0-mana abilities like Paladin Auras or secret values.
+function C.SpellCostsMana(spellIDOrName)
+    if not spellIDOrName then return false end
+    local target = C.ResolveSpellID(spellIDOrName) or spellIDOrName
+    local costs
+    if C_Spell and C_Spell.GetSpellPowerCost then
+        local ok, res = pcall(C_Spell.GetSpellPowerCost, target)
+        if ok and not C.IsSecret(res) then
+            costs = res
+        end
+    elseif GetSpellPowerCost then
+        local ok, res = pcall(GetSpellPowerCost, target)
+        if ok and not C.IsSecret(res) then
+            costs = res
+        end
+    end
+    if type(costs) ~= "table" then
+        return false
+    end
+    for _, entry in ipairs(costs) do
+        if type(entry) == "table" and not C.IsSecret(entry.type) and not C.IsSecret(entry.cost) then
+            local pType = C.SafeNumber(entry.type)
+            local pCost = C.SafeNumber(entry.cost)
+            if pType == 0 and pCost and pCost > 0 then
+                return true
+            end
+        end
+    end
+    return false
+end
+
 -- Safe Aura Scanner (used primarily out of combat to sync exact durations/stacks)
 function C.ScanUnitBuffs(unit)
     local buffs = {}

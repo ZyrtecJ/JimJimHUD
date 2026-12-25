@@ -250,8 +250,8 @@ local function BuildOptionsFrame()
         function() return JimJimHUDDB.alphaCombat or 1.0 end,
         function(v) JimJimHUDDB.alphaCombat = v; HUD:UpdateVisibilityAndAlpha() end)
 
-    widgets.alphaOOC = O.CreateSlider(p1, "Out-of-Combat Opacity", 252, -304, 230, 0.15, 1.0, 0.05, "%.2f",
-        function() return JimJimHUDDB.alphaOOC or 0.72 end,
+    widgets.alphaOOC = O.CreateSlider(p1, "Out-of-Combat Opacity", 252, -304, 230, 0.00, 1.0, 0.05, "%.2f",
+        function() return JimJimHUDDB.alphaOOC or 0.25 end,
         function(v) JimJimHUDDB.alphaOOC = v; HUD:UpdateVisibilityAndAlpha() end)
 
     -- =========================================================

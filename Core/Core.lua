@@ -3,7 +3,7 @@ local ADDON_NAME, HUD = ...
 local C = HUD.Compat
 local SD = HUD.SpecDetector
 
-HUD.version = "1.0.1"
+HUD.version = "1.0.2"
 HUD.classModules = {}
 HUD.activeModule = nil
 HUD.testMode = false
@@ -17,7 +17,7 @@ local DEFAULT_DB = {
     arcRadius = 155,
     style = "curved_arcs",
     alphaCombat = 1.0,
-    alphaOOC = 0.72,
+    alphaOOC = 0.25,
     hideOOC = false,
     showResourceArcs = false, -- Disabled by default per user choice
     showResourceText = true,
@@ -419,6 +419,14 @@ bootFrame:SetScript("OnEvent", function(_, event)
         if type(JimJimHUDCharDB) ~= "table" then JimJimHUDCharDB = {} end
         ApplyDefaults(JimJimHUDDB, DEFAULT_DB)
         ApplyDefaults(JimJimHUDCharDB, DEFAULT_CHAR_DB)
+
+        -- One-time migration: lower legacy 0.72 default OOC opacity to 0.25
+        if not JimJimHUDDB.migratedOOC25 then
+            if JimJimHUDDB.alphaOOC == 0.72 then
+                JimJimHUDDB.alphaOOC = 0.25
+            end
+            JimJimHUDDB.migratedOOC25 = true
+        end
 
         HUD.inCombat = InCombatLockdown() and true or false
         C.ScanPlayerSpellbook()
