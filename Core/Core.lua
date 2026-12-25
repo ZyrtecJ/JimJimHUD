@@ -3,7 +3,7 @@ local ADDON_NAME, HUD = ...
 local C = HUD.Compat
 local SD = HUD.SpecDetector
 
-HUD.version = "2.5.0"
+HUD.version = "2.6.0"
 HUD.classModules = {}
 HUD.activeModule = nil
 HUD.testMode = false
@@ -78,6 +78,7 @@ local DEFAULT_CHAR_DB = {
     priest = {
         extraSpells = {},
     },
+    hunter = {},
 }
 
 local function ApplyDefaults(target, defaults)
@@ -624,7 +625,7 @@ local function RegisterSlashCommands()
                 HUD:Print("Usage: /jjh profile <save|load|list> [name]")
             end
         elseif cmd == "new" then
-            HUD:Print("v2.5.0: Priest v2.0 (Discipline/Holy/Shadow spec-adaptive HUD, Penance/PoM/SW:D/Shadow Weaving/Inner Fire charges/Power Infusion ally timer, blue OOM & red range tints, Utility/Buffs/Potions rows, cross-spec additions, dynamic Light/Shadowform cathedral artwork, Ready Check & Run Report)!")
+            HUD:Print("v2.6.0: Hunter v2.0 (Nock-inspired, zero Ace3: Ranged Auto Shot w/ 0.5s clip zone & Melee weave swing timers, Range Finder w/ Dead Zone & Weave Sweet Spot + sound cues, Pet/Growl/Happiness/Ammo/Tranq warnings, Aspect & Trueshot reminders, Wildwood Bow living art, Ready Check & Run Report)!")
         elseif cmd == "bars" or cmd == "hp" then
             JimJimHUDDB.showResourceArcs = not JimJimHUDDB.showResourceArcs
             HUD:ApplyLayout()

@@ -102,6 +102,17 @@ local function NewMetrics()
         focusedCastingProcs = 0,
         blessedRecProcs = 0,
         shadowWeaving5 = 0,
+        autoShots = 0,
+        aimedMultiCast = 0,
+        raptorWeaves = 0,
+        stingUp = 0,
+        markUp = 0,
+        deadZoneSec = 0,
+        rapidFireUsed = 0,
+        bwUsed = 0,
+        tranqUsed = 0,
+        fdUsed = 0,
+        mendPetUsed = 0,
     }
 end
 
@@ -299,6 +310,9 @@ function RR:ShowDemoReport()
             veUp = 15 * 60, swdCast = 17, piCast = 5, innerFocusCast = 6,
             spiritTapProcs = 14, holyPurposeProcs = 11, focusedCastingProcs = 8, blessedRecProcs = 9,
             shadowWeaving5 = 12,
+            autoShots = 186, aimedMultiCast = 44, raptorWeaves = 19,
+            stingUp = 13 * 60 + 20, markUp = 15 * 60 + 10, deadZoneSec = 6,
+            rapidFireUsed = 5, bwUsed = 7, tranqUsed = 3, fdUsed = 4, mendPetUsed = 8,
         },
     }
     self:ShowReport(demo)

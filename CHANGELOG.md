@@ -1,5 +1,17 @@
 # Changelog
 
+## v2.6.0 (2026-12-25)
+
+Adds **Class #7: Hunter v2.0** (*Nock* parity — **zero Ace3 / zero libraries / zero CLEU!** + bespoke **Wildwood Longbow & Feathered Fletching** edge-aligned living artwork & radially aligned Arrow-Flight surges!).
+
+### Hunter v2.0 (`Classes\Hunter.lua` + `Media\Hunter\`)
+- **Wildwood Bow & Fletching Artwork (`Media\Hunter\`)**: Edge-aligned dark Wildwood bow-limb collar with emerald/amber feathered fletching vanes (`HunterWildLeft.tga` / `HunterWildRight.tga`), tintable additive radially-aligned **Arrow-Flight Surge** streaks (`HunterSurgeLeft.tga` / `HunterSurgeRight.tga`), and precision **Crosshair Sight Ring** bezel (`HunterRingFrame.tga`). Zero interior bleed, zero top crest!
+- **Dual Ranged Auto Shot (w/ `0.5s` Clip Zone!) & Melee Weave Swing Timers (`/jjh swing test`)**: Driven by native `PLAYER_SWING` (`MainHand` + `Ranged`) + `START/STOP_AUTOREPEAT_SPELL` + **40% Parry Haste**! Top lane shows Auto Shot with red `0.5s` clip zone & orange cast-clip marker; bottom lane shows Melee weave swing (emerald when *Raptor Strike* is ready, white for auto-attack weave).
+- **Right Auto Shot / Cast / Feign Death Arc**: Mirrors live Auto Shot cycle, active casts (*Aimed Shot, Multi-Shot, Mend Pet, Revive Pet*), and **Feign Death** countdown, plus thin inner **Racial** arc.
+- **Range Finder Proximity Bar w/ Dead Zone & Weave Sweet Spot (`/jjh range test`)**: Combat-plain Forever probes deferred to `OnUpdate` (never inside `PLAYER_TARGET_CHANGED`, cold-cache pre-requested via `C_Item.RequestLoadItemDataByID`) mapping **`MELEE 0-5y | DEAD ZONE 5-8y | WEAVE 8-10y | RANGED 10-35y | OOR >35y`** with optional **Dead Zone sound cues** & crimson artwork flash!
+- **Pet Bar & Toggleable Hunter Warnings**: Live Pet Health % (`UnitHealthPercent` curve), **Happiness** (`C_PetInfo.GetPetHappiness()`), *Mend Pet* / *Frenzy* tracking, **Lone Wolf (`415370`)** detection, **Growl autocast warning** inside dungeons/raids, **Tranq Shot** frenzy alert, **Low Ammo** (`<400`), **No Aspect**, **Trueshot Aura (`1299346`)**, and **Dead Zone**.
+- **Cooldown Grid, Aura Row, Ready Check & Run Report**: Tracks shots, traps, Forever talents (*Summon Hawk `1293241`, Hydra Shot `1293020`, Sniper Shot `1310687`, Strider Kick `1317257`*) with **blue OOM & red out-of-range tints**, live keybinds, **Ready Check Essentials** (Ammo, Aspect, Pet/Happiness, Growl OFF, Trueshot Aura), **Run Report**, and **5 Dynamic Hunter Sidebar Tabs**.
+
 ## v2.5.0 (2026-12-25)
 
 Adds **Class #6: Priest v2.0** (*PriestHUD* parity + bespoke **Celestial Cathedral Filigree & Seraphic Halo** living artwork that dynamically shifts between **Holy Gold**, **Discipline Pearl-Blue**, and **Shadowform Void-Amethyst**!).
