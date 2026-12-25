@@ -3,7 +3,7 @@ local ADDON_NAME, HUD = ...
 local C = HUD.Compat
 local SD = HUD.SpecDetector
 
-HUD.version = "1.2.2"
+HUD.version = "1.3.0"
 HUD.classModules = {}
 HUD.activeModule = nil
 HUD.testMode = false
@@ -41,6 +41,15 @@ local DEFAULT_CHAR_DB = {
     },
     warrior = {
         preferredDump = nil,
+    },
+    shaman = {
+        preferredShield = nil,
+        preferredImbue = nil,
+        preferredUtility = nil,
+        fireTotem = nil,
+        earthTotem = nil,
+        waterTotem = nil,
+        airTotem = nil,
     },
 }
 

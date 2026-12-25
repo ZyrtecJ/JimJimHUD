@@ -606,6 +606,79 @@ function C.GetActiveStanceAura()
     return nil
 end
 
+-- Weapon Enchant Parsing (handles both 8-return modern and 6-return legacy signatures, secret-safe)
+function C.GetWeaponEnchantState()
+    if not GetWeaponEnchantInfo then
+        return {
+            mh = { has = false, expirationMs = 0, charges = 0, enchantID = nil },
+            oh = { has = false, expirationMs = 0, charges = 0, enchantID = nil },
+        }
+    end
+    local ok, r1, r2, r3, r4, r5, r6, r7, r8 = pcall(GetWeaponEnchantInfo)
+    if not ok then
+        return {
+            mh = { has = false, expirationMs = 0, charges = 0, enchantID = nil },
+            oh = { has = false, expirationMs = 0, charges = 0, enchantID = nil },
+        }
+    end
+    local r5Secret = C.IsSecret(r5)
+    local isModern = ((not r5Secret) and type(r5) == "boolean")
+        or (r7 ~= nil)
+        or (r8 ~= nil)
+        or ((not C.IsSecret(r4)) and type(r4) == "number" and r4 > 1)
+    if isModern then
+        return {
+            mh = {
+                has = C.SafeBool(r1) == true,
+                expirationMs = C.SafeNumber(r2) or 0,
+                charges = C.SafeNumber(r3) or 0,
+                enchantID = C.SafeNumber(r4),
+            },
+            oh = {
+                has = C.SafeBool(r5) == true,
+                expirationMs = C.SafeNumber(r6) or 0,
+                charges = C.SafeNumber(r7) or 0,
+                enchantID = C.SafeNumber(r8),
+            },
+        }
+    else
+        return {
+            mh = {
+                has = C.SafeBool(r1) == true,
+                expirationMs = C.SafeNumber(r2) or 0,
+                charges = C.SafeNumber(r3) or 0,
+                enchantID = nil,
+            },
+            oh = {
+                has = C.SafeBool(r4) == true,
+                expirationMs = C.SafeNumber(r5) or 0,
+                charges = C.SafeNumber(r6) or 0,
+                enchantID = nil,
+            },
+        }
+    end
+end
+
+-- Safe Shaman Totem slot info reader (slot 1=Fire, 2=Earth, 3=Water, 4=Air)
+function C.GetTotemSlotInfo(slot)
+    if not GetTotemInfo then
+        return { haveTotem = false, name = nil, startTime = 0, duration = 0, icon = nil, isSecret = false }
+    end
+    local ok, haveTotem, name, startTime, duration, icon = pcall(GetTotemInfo, slot)
+    if not ok then
+        return { haveTotem = false, name = nil, startTime = 0, duration = 0, icon = nil, isSecret = false }
+    end
+    local isSecret = C.IsSecret(haveTotem) or C.IsSecret(startTime) or C.IsSecret(duration)
+    return {
+        haveTotem = (C.SafeBool(haveTotem) == true),
+        name = C.SafeString(name),
+        startTime = C.SafeNumber(startTime) or 0,
+        duration = C.SafeNumber(duration) or 0,
+        icon = (not C.IsSecret(icon)) and icon or nil,
+        isSecret = isSecret,
+    }
+end
+
 function C.PlayAlertSound(soundKitID)
     if not (JimJimHUDDB and JimJimHUDDB.soundEnabled) then return end
     if PlaySound then

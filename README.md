@@ -2,7 +2,7 @@
 
 Modular, specialization-aware curved class HUDs with interactive secure buttons for **World of Warcraft: Forever** (`Interface: 16001`).
 
-Built as a multi-class framework where each class gets its own tailored HUD aesthetic and tracking modules—starting with the **Paladin** module. Works cleanly without WeakAuras using hybrid out-of-combat aura sync and combat-safe event tracking (`UNIT_SPELLCAST_SUCCEEDED`, stance-bar checks, `issecretvalue` guards).
+Built as a multi-class framework where each class gets its own tailored HUD aesthetic and tracking modules—currently featuring **Paladin**, **Warrior**, and **Shaman**. Works cleanly without WeakAuras using hybrid out-of-combat aura sync and combat-safe event tracking (`UNIT_SPELLCAST_SUCCEEDED`, stance-bar checks, `issecretvalue` guards).
 
 ## Features
 
@@ -31,12 +31,19 @@ Blood-Red Molten Rage & Warcry Shockwaves aesthetic (`Media\Warrior\` — jagged
 - **Top-Center Stance & Shout Dock**: Clickable *Battle* / *Defensive* / *Berserker* stance buttons, **Battle Shout** tracker/missing alert, and quick *Berserker Rage* / *Bloodrage* button.
 - **Reactive Proc Row & Cooldown Crescent**: Combat-safe clickable *Overpower*, *Revenge*, *Execute*, and *Victory Rush* medallions with stance-dance cues (`BATTLE` / `DEF`), plus up to 7 spec-ordered known cooldown spells.
 
+### Shaman Module (`Classes\Shaman.lua`)
+Storm Sapphire, Carved Totem Runes & Chain Lightning aesthetic (`Media\Shaman\` — edge-aligned tribal totem-stone collar, swirling Maelstrom currents, element-tinted crackling lightning surges, and carved storm-rune rings):
+- **Left Curved Arc — Secret-Safe Live Mana Gauge + Inner Gems**: Fluid combat-safe Mana arc with low-Mana warning pulse, **5 Maelstrom Weapon** gems (Enhancement), **3 Flurry** gems, or **3 Shield Orb** gems (*Water / Lightning / Earth Shield*), plus a clickable **Shield** cap medallion with right-click flyout.
+- **Right Curved Arc — Spec-Adaptive + Cast/Channel Bar**: Doubles as a school-tinted cast/channel bar across all specs; tracks exact `PLAYER_SWING` + dual-wield **Off-Hand inner arc** (Enhancement / leveling), **Flame Shock** window (Elemental *Lava Burst* crits), and **Riptide** 15s HoT / *Nature's Swiftness* (Restoration).
+- **Top-Center 4-Element Totem Dock**: Color-ringed clickable Fire, Earth, Water, and Air totem medallions with live durations, expiring warnings, right-click pickers, **Weapon Imbue** upkeep tracker (`OH!` dual-wield warning), and *Call of the Elements* / *Totemic Recall* / *Totemic Projection* utility slot.
+- **Bottom Cooldown Crescent**: Up to 7 spec-ordered known cooldown spells (unknown spells auto-hide).
+
 ## Slash Commands
 - `/jjh` or `/jimjimhud` — Open options panel
 - `/jjh test` — Toggle live Test / Preview mode
 - `/jjh unlock` / `/jjh lock` — Unlock or lock HUD dragging
 - `/jjh bars` — Toggle outer curved Health & Mana arcs (off by default)
-- `/jjh spec <auto|holy|prot|ret>` — Check or override specialization
+- `/jjh spec <auto|elemental|enhancement|restoration|...>` — Check or override specialization
 - `/jjh reset` — Reset HUD position to screen center
 - `/jjh debug` — Print class, spec, talent tree, and module diagnostics
 
