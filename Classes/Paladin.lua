@@ -142,8 +142,6 @@ local state = {
     knownAuras = {},
     knownBlessings = {},
     cdSpells = {},
-    -- Combat log availability flag
-    cleuUsable = false,
 }
 
 local function GetDB()
@@ -582,85 +580,6 @@ local function OnWhiteSwingHit(didLand)
     end
 end
 
--- Optional secret-guarded combat log listener (gracefully inactive if WoW Forever blocks CLEU)
-local function HandleCombatLog()
-    if not CombatLogGetCurrentEventInfo then return end
-    local ok, _, subevent, _, sourceGUID, _, _, _, destGUID, _, _, _, arg12, arg13, arg14, arg15 = pcall(CombatLogGetCurrentEventInfo)
-    if not ok or C.IsSecret(subevent) then return end
-
-    local pGUID = UnitGUID("player")
-    if not pGUID or C.IsSecret(pGUID) then return end
-    if C.IsSecret(sourceGUID) or C.IsSecret(destGUID) then return end
-
-    state.cleuUsable = true
-    local now = GetTime()
-
-    if sourceGUID == pGUID then
-        if subevent == "SWING_DAMAGE" then
-            OnWhiteSwingHit(true)
-            local isCrit = (not C.IsSecret(arg15)) and (arg15 == true)
-            if isCrit and state.spec == "Retribution" then
-                state.vengeanceStacks = math.min(5, state.vengeanceStacks + 1)
-                state.vengeanceExpires = now + 30
-            end
-        elseif subevent == "SWING_MISSED" then
-            OnWhiteSwingHit(false)
-        elseif subevent == "SPELL_HEAL" or subevent == "SPELL_DAMAGE" then
-            local spellName = C.SafeString(arg13)
-            if spellName == "Holy Shock" or spellName == "Flash of Light" then
-                -- Check Infusion of Light on crit (flag position varies slightly across subevents)
-                if subevent == "SPELL_HEAL" then
-                    local isCrit = (not C.IsSecret(arg15)) and (arg15 == true)
-                    if isCrit and state.spec == "Holy" then
-                        state.infusionActive = true
-                        state.infusionStart = now
-                        state.infusionExpires = now + 15
-                    end
-                end
-            end
-        end
-    end
-
-    if destGUID == pGUID then
-        if subevent == "SWING_MISSED" and not C.IsSecret(arg12) and arg12 == "BLOCK" then
-            if state.hsActive and state.hsCharges > 0 then
-                state.hsCharges = state.hsCharges - 1
-                if state.hsCharges <= 0 then
-                    state.hsActive = false
-                end
-            end
-            if state.redoubtActive and state.redoubtCharges > 0 then
-                state.redoubtCharges = state.redoubtCharges - 1
-                if state.redoubtCharges <= 0 then
-                    state.redoubtActive = false
-                end
-            end
-        elseif subevent == "SPELL_AURA_APPLIED" or subevent == "SPELL_AURA_REFRESH" then
-            local auraName = C.SafeString(arg13)
-            if auraName == "Redoubt" then
-                state.redoubtActive = true
-                state.redoubtExpires = now + 10
-                state.redoubtCharges = 5
-            elseif auraName == "Infusion of Light" then
-                state.infusionActive = true
-                state.infusionStart = now
-                state.infusionExpires = now + 15
-            end
-        elseif subevent == "SPELL_AURA_REMOVED" then
-            local auraName = C.SafeString(arg13)
-            if auraName == "Redoubt" then
-                state.redoubtActive = false
-                state.redoubtCharges = 0
-            elseif auraName == "Holy Shield" then
-                state.hsActive = false
-                state.hsCharges = 0
-            elseif auraName == "Infusion of Light" then
-                state.infusionActive = false
-            end
-        end
-    end
-end
-
 -- =========================================================================
 -- UI Construction
 -- =========================================================================
@@ -759,13 +678,12 @@ function P:Init(anchor)
     local ev = CreateFrame("Frame")
     ev:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
     ev:RegisterUnitEvent("UNIT_ATTACK_SPEED", "player")
-    ev:RegisterEvent("UNIT_AURA")
+    ev:RegisterUnitEvent("UNIT_AURA", "player")
     ev:RegisterEvent("UPDATE_SHAPESHIFT_FORM")
     ev:RegisterEvent("UPDATE_SHAPESHIFT_FORMS")
     ev:RegisterEvent("PLAYER_ENTER_COMBAT")
     ev:RegisterEvent("PLAYER_LEAVE_COMBAT")
     ev:RegisterEvent("PLAYER_TARGET_CHANGED")
-    pcall(ev.RegisterEvent, ev, "COMBAT_LOG_EVENT_UNFILTERED")
 
     ev:SetScript("OnEvent", function(_, event, unit, _, spellID)
         if event == "UNIT_SPELLCAST_SUCCEEDED" then
@@ -790,8 +708,6 @@ function P:Init(anchor)
             end
         elseif event == "PLAYER_LEAVE_COMBAT" then
             state.inMeleeSwing = false
-        elseif event == "COMBAT_LOG_EVENT_UNFILTERED" then
-            HandleCombatLog()
         end
     end)
     self.eventFrame = ev
@@ -1168,9 +1084,9 @@ function P:OnUpdate(elapsed)
     -- 2. Right Arc: Spec-Adaptive
     if db.showRightArc then
         if state.spec == "Retribution" then
-            -- Melee swing timer arc (cadence fallback when CLEU unavailable)
+            -- Melee swing timer arc (weapon attack-speed cadence)
             if state.inMeleeSwing then
-                if (not state.cleuUsable) and now >= state.swingLastEnd then
+                if now >= state.swingLastEnd then
                     OnWhiteSwingHit(true)
                 end
                 local swElapsed = math.max(0, now - state.swingStart)
@@ -1616,9 +1532,9 @@ function P:RefreshOptions()
 end
 
 function P:PrintDebug()
-    HUD:Print(string.format("Paladin: Spec=%s Seals=%d Auras=%d Blessings=%d CDs=%d UnsealedWrath=%s Shieldsworn=%s CLEU=%s",
+    HUD:Print(string.format("Paladin: Spec=%s Seals=%d Auras=%d Blessings=%d CDs=%d UnsealedWrath=%s Shieldsworn=%s",
         tostring(state.spec), #state.knownSeals, #state.knownAuras, #state.knownBlessings, #state.cdSpells,
-        tostring(state.hasUnsealedWrath), tostring(state.hasShieldsworn), tostring(state.cleuUsable)))
+        tostring(state.hasUnsealedWrath), tostring(state.hasShieldsworn)))
     HUD:Print(string.format("State: Seal=%s Aura=%s RF=%s HS=%s(%d) Echo=%d(%s)",
         tostring(state.activeSeal), tostring(state.activeAura and state.activeAura.name),
         tostring(state.hasRighteousFury), tostring(state.hsActive), state.hsCharges,

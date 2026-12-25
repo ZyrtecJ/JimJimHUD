@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.0.1 (2026-12-24)
+
+- **Fix Forbidden Function Error on WoW Forever (`1.60.1.16001`)**: Removed the forbidden `COMBAT_LOG_EVENT_UNFILTERED` event registration and `CombatLogGetCurrentEventInfo` handler from the Paladin module (which WoW Forever blocks even inside `pcall`). Swing timer and Unsealed Wrath Echo estimation continue smoothly via weapon attack-speed cadence and `UNIT_SPELLCAST_SUCCEEDED`.
+- **Tighter Aura Event Filtering**: Scoped `UNIT_AURA` registration in the Paladin module to `"player"` via `RegisterUnitEvent`.
+
 ## v1.0.0 (2026-12-24)
 
 - Initial release of **JimJimHUD** for **World of Warcraft: Forever** (`Interface: 16001` / `camelot`), packaged for **WoWUp** GitHub releases.
