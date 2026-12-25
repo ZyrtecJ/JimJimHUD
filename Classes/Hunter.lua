@@ -1001,10 +1001,11 @@ end
 -- =========================================================================
 function H:GetLevelingFallbackSpec() return "Beast Mastery" end
 function H:GetRequiredTrackedBuffs()
-    return {
-        { name = "Rapid Fire", spellName = "Rapid Fire" },
-        { name = "Quick Shots", spellName = "Quick Shots" },
-    }
+    local list = {}
+    if C.IsSpellKnownByName("Rapid Fire") then list[#list + 1] = "Rapid Fire" end
+    if C.IsSpellKnownByName("Bestial Wrath") then list[#list + 1] = "Bestial Wrath" end
+    if C.HasTalentByName("Improved Aspect of the Hawk") then list[#list + 1] = "Quick Shots" end
+    return list
 end
 
 function H:BuildReadyCheckRows()

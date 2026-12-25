@@ -2131,14 +2131,13 @@ end
 -- =========================================================================
 function RG:GetLevelingFallbackSpec() return "Combat" end
 function RG:GetRequiredTrackedBuffs()
-    return {
-        { name = "Slice and Dice",  spellName = "Slice and Dice" },
-        { name = "Blade Flurry",    spellName = "Blade Flurry" },
-        { name = "Adrenaline Rush", spellName = "Adrenaline Rush" },
-        { name = "Ghostly Strike",  spellName = "Ghostly Strike" },
-        { name = "Envenom",         spellName = "Envenom" },
-        { name = "Venom",           spellName = "Venom" },
-    }
+    local list = {}
+    local candidates = { "Slice and Dice", "Blade Flurry", "Adrenaline Rush", "Ghostly Strike", "Envenom" }
+    for _, nm in ipairs(candidates) do
+        if C.IsSpellKnownByName(nm) then list[#list + 1] = nm end
+    end
+    if state.knowsVenom then list[#list + 1] = "Venom" end
+    return list
 end
 
 function RG:BuildReadyCheckRows()

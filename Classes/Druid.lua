@@ -1691,18 +1691,15 @@ end
 function DR:GetLevelingFallbackSpec() return "Feral" end
 
 function DR:GetRequiredTrackedBuffs()
-    return {
-        { name = "Eclipse",               spellName = "Eclipse" },
-        { name = "Clearcasting",          spellName = "Clearcasting" },
-        { name = "Nature's Grace",        spellName = "Nature's Grace" },
-        { name = "Tiger's Fury",          spellName = "Tiger's Fury" },
-        { name = "Frenzied Regeneration", spellName = "Frenzied Regeneration" },
-        { name = "Barkskin",              spellName = "Barkskin" },
-        { name = "Innervate",             spellName = "Innervate" },
-        { name = "Rejuvenation",          spellName = "Rejuvenation" },
-        { name = "Regrowth",              spellName = "Regrowth" },
-        { name = "Wild Growth",           spellName = "Wild Growth" },
-    }
+    local list = {}
+    local candidates = { "Tiger's Fury", "Frenzied Regeneration", "Barkskin", "Innervate", "Rejuvenation", "Regrowth", "Wild Growth" }
+    for _, nm in ipairs(candidates) do
+        if C.IsSpellKnownByName(nm) then list[#list + 1] = nm end
+    end
+    if C.HasTalentByName("Eclipse") or C.IsSpellIDKnown(ECLIPSE_ID) then list[#list + 1] = "Eclipse" end
+    if C.HasTalentByName("Omen of Clarity") or C.IsSpellIDKnown(OMEN_ID) then list[#list + 1] = "Clearcasting" end
+    if C.HasTalentByName("Nature's Grace") then list[#list + 1] = "Nature's Grace" end
+    return list
 end
 
 function DR:BuildReadyCheckRows()

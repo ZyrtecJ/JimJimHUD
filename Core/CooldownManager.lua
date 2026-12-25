@@ -270,7 +270,22 @@ local function ExtractChildTiming(child)
     return startTime, duration, durObj
 end
 
+local function NormalizeBuffEntry(entry)
+    if type(entry) == "string" then
+        return entry, entry
+    elseif type(entry) == "number" then
+        return C.GetSpellName(entry) or tostring(entry), entry
+    elseif type(entry) == "table" then
+        local lookup = entry.spellID or entry.spellName or entry.name
+        local label = entry.name or entry.spellName or (type(lookup) == "number" and C.GetSpellName(lookup)) or tostring(lookup or "")
+        return label, lookup
+    end
+    return tostring(entry or ""), nil
+end
+
 function CM:IsSpellTracked(spellNameOrID)
+    local _, lookup = NormalizeBuffEntry(spellNameOrID)
+    spellNameOrID = lookup
     if not spellNameOrID then return false end
     local targetID = (type(spellNameOrID) == "number") and spellNameOrID or C.ResolveSpellID(spellNameOrID)
     local targetName = (type(spellNameOrID) == "string") and spellNameOrID or (targetID and C.GetSpellName(targetID))
@@ -360,11 +375,12 @@ function CM:GetStatusSummary(requiredBuffs)
     local missing = {}
     local trackedList = {}
     if type(requiredBuffs) == "table" then
-        for _, name in ipairs(requiredBuffs) do
-            if self:IsSpellTracked(name) then
-                table.insert(trackedList, name)
+        for _, entry in ipairs(requiredBuffs) do
+            local label, lookup = NormalizeBuffEntry(entry)
+            if lookup and self:IsSpellTracked(lookup) then
+                table.insert(trackedList, label)
             else
-                table.insert(missing, name)
+                table.insert(missing, label)
             end
         end
     end

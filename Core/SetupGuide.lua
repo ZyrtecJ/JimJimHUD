@@ -225,7 +225,7 @@ function SG:Refresh()
         guideFrame.step2.body:SetText("No special combat buffs learned yet for your current spec.")
     elseif #sum.missing == 0 then
         StyleCard(guideFrame.step2, true)
-        guideFrame.step2.body:SetText("All required buffs are tracked: " .. table.concat(req, ", "))
+        guideFrame.step2.body:SetText("All required buffs are tracked: " .. table.concat(sum.tracked, ", "))
     else
         StyleCard(guideFrame.step2, nil)
         guideFrame.step2.body:SetText("Add to \"Tracked Buffs\" (not Tracked Bars): |cffffd24c" .. table.concat(sum.missing, ", ") .. "|r")
