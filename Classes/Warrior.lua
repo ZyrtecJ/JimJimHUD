@@ -433,7 +433,7 @@ function W:Init(anchor)
 
     local radius = JimJimHUDDB.arcRadius or 155
 
-    -- 0. Spiked Iron War-Horns, Warcry Shockwaves & War-Crest Art Layer
+    -- 0. Edge-Aligned Spiked Iron Collar & Warcry Shockwaves Art Layer (no top crest!)
     local roarL = self.root:CreateTexture(nil, "BACKGROUND", nil, -6)
     roarL:SetTexture(HUD.MEDIA_PATH .. "Warrior\\WarriorShockwaveLeft")
     roarL:SetBlendMode("ADD")
@@ -448,18 +448,13 @@ function W:Init(anchor)
 
     local hornL = self.root:CreateTexture(nil, "BACKGROUND", nil, -4)
     hornL:SetTexture(HUD.MEDIA_PATH .. "Warrior\\WarriorHornLeft")
-    hornL:SetAlpha(0.76)
+    hornL:SetAlpha(0.90)
     self.hornLeft = hornL
 
     local hornR = self.root:CreateTexture(nil, "BACKGROUND", nil, -4)
     hornR:SetTexture(HUD.MEDIA_PATH .. "Warrior\\WarriorHornRight")
-    hornR:SetAlpha(0.76)
+    hornR:SetAlpha(0.90)
     self.hornRight = hornR
-
-    local crestTop = self.root:CreateTexture(nil, "BACKGROUND", nil, -3)
-    crestTop:SetTexture(HUD.MEDIA_PATH .. "Warrior\\WarriorCrestTop")
-    crestTop:SetAlpha(0.84)
-    self.crestTop = crestTop
 
     -- 1. Left Primary Curved Arc: Live Rage Gauge (0..100)
     self.rageArc = AE:CreateCurvedArc(self.root, {
@@ -653,43 +648,38 @@ function W:ApplyLayout()
     local db = GetDB()
     local R = JimJimHUDDB.arcRadius or 155
 
-    -- Position & scale spiked iron war-horns, war-crest & warcry shockwave layers
-    if self.hornLeft and self.hornRight and self.crestTop then
-        if db.showClassArt ~= false then
+    -- Position & scale edge-aligned iron spikes & warcry shockwaves (1:1 exact match to arc outer rim!)
+    if self.hornLeft and self.hornRight and self.roarLeft and self.roarRight then
+        local artOn = (JimJimHUDDB.showClassDesign ~= false) and (db.showClassArt ~= false)
+        if artOn then
             local sc = R / 155.0
-            local hw = 205 * sc
-            local hh = 410 * sc
-            local gap = R * 0.42
-            self.hornLeft:SetSize(hw, hh)
+            local aw = 256 * sc
+            local ah = 512 * sc
+            local offset = 105 * sc
+            self.hornLeft:SetSize(aw, ah)
             self.hornLeft:ClearAllPoints()
-            self.hornLeft:SetPoint("RIGHT", self.root, "CENTER", -gap, 4 * sc)
+            self.hornLeft:SetPoint("RIGHT", self.root, "CENTER", -offset, 0)
             self.hornLeft:Show()
 
-            self.hornRight:SetSize(hw, hh)
+            self.hornRight:SetSize(aw, ah)
             self.hornRight:ClearAllPoints()
-            self.hornRight:SetPoint("LEFT", self.root, "CENTER", gap, 4 * sc)
+            self.hornRight:SetPoint("LEFT", self.root, "CENTER", offset, 0)
             self.hornRight:Show()
 
-            self.roarLeft:SetSize(220 * sc, 440 * sc)
+            self.roarLeft:SetSize(aw, ah)
             self.roarLeft:ClearAllPoints()
-            self.roarLeft:SetPoint("RIGHT", self.root, "CENTER", -(R * 0.56), 4 * sc)
+            self.roarLeft:SetPoint("RIGHT", self.root, "CENTER", -offset, 0)
             self.roarLeft:Show()
 
-            self.roarRight:SetSize(220 * sc, 440 * sc)
+            self.roarRight:SetSize(aw, ah)
             self.roarRight:ClearAllPoints()
-            self.roarRight:SetPoint("LEFT", self.root, "CENTER", (R * 0.56), 4 * sc)
+            self.roarRight:SetPoint("LEFT", self.root, "CENTER", offset, 0)
             self.roarRight:Show()
-
-            self.crestTop:SetSize(228 * sc, 114 * sc)
-            self.crestTop:ClearAllPoints()
-            self.crestTop:SetPoint("TOP", self.root, "TOP", 0, 14)
-            self.crestTop:Show()
         else
             self.hornLeft:Hide()
             self.hornRight:Hide()
             self.roarLeft:Hide()
             self.roarRight:Hide()
-            self.crestTop:Hide()
         end
     end
 
@@ -1230,50 +1220,50 @@ function W:OnUpdate(elapsed)
         end
     end
 
-    -- Dynamic Rage Horn glow & expanding Warcry Shockwave shout animation
-    if db.showClassArt ~= false and self.hornLeft and self.hornRight and self.roarLeft and self.roarRight then
+    -- Dynamic Rage spike glow & expanding Warcry Shockwave shout animation (respects Design Opacity slider!)
+    if self.hornLeft and self.hornRight and self.roarLeft and self.roarRight and (JimJimHUDDB.showClassDesign ~= false) and (db.showClassArt ~= false) then
         local R = JimJimHUDDB.arcRadius or 155
         local sc = R / 155.0
+        local offset = 105 * sc
+        local dAlpha = (JimJimHUDDB and JimJimHUDDB.designAlpha) or 0.90
         state.roarPhase = (state.roarPhase or 0) + elapsed * 4.5
-        local rHeat = 0.52 + 0.48 * ragePct
-        local hornAlpha = (HUD.inCombat and 0.80 or 0.56) + 0.16 * ragePct
-        self.hornLeft:SetVertexColor(1.0, 0.82 - 0.18 * ragePct, 0.82 - 0.22 * ragePct)
-        self.hornRight:SetVertexColor(1.0, 0.82 - 0.18 * ragePct, 0.82 - 0.22 * ragePct)
-        self.hornLeft:SetAlpha(math.min(1.0, hornAlpha))
-        self.hornRight:SetAlpha(math.min(1.0, hornAlpha))
-        self.crestTop:SetAlpha(HUD.inCombat and 0.95 or 0.72)
+        local rHeat = 0.65 + 0.35 * ragePct
+        local hornAlpha = math.min(1.0, ((HUD.inCombat and 0.90 or 0.78) + 0.12 * ragePct) * dAlpha)
+        self.hornLeft:SetVertexColor(1.0, 0.88 - 0.16 * ragePct, 0.86 - 0.20 * ragePct)
+        self.hornRight:SetVertexColor(1.0, 0.88 - 0.16 * ragePct, 0.86 - 0.20 * ragePct)
+        self.hornLeft:SetAlpha(hornAlpha)
+        self.hornRight:SetAlpha(hornAlpha)
 
         local roarElapsed = now - (state.roarStart or 0)
         if state.roarStart > 0 and roarElapsed >= 0 and roarElapsed < (state.roarDuration or 1.25) then
             local p = roarElapsed / (state.roarDuration or 1.25)
-            local expand = 1.0 + 0.24 * p
-            local drift = 16 * p * sc
-            local a = (1.0 - p) * 0.92
+            local expand = 1.0 + 0.18 * p
+            local drift = 18 * p * sc
+            local a = (1.0 - p) * 0.95 * dAlpha
             local rc = state.roarColor
-            self.roarLeft:SetSize(220 * sc * expand, 440 * sc * expand)
+            self.roarLeft:SetSize(256 * sc * expand, 512 * sc * expand)
             self.roarLeft:ClearAllPoints()
-            self.roarLeft:SetPoint("RIGHT", self.root, "CENTER", -(R * 0.56) - drift, 4 * sc)
+            self.roarLeft:SetPoint("RIGHT", self.root, "CENTER", -offset - drift, 0)
             self.roarLeft:SetVertexColor(rc[1], rc[2], rc[3])
             self.roarLeft:SetAlpha(a)
 
-            self.roarRight:SetSize(220 * sc * expand, 440 * sc * expand)
+            self.roarRight:SetSize(256 * sc * expand, 512 * sc * expand)
             self.roarRight:ClearAllPoints()
-            self.roarRight:SetPoint("LEFT", self.root, "CENTER", (R * 0.56) + drift, 4 * sc)
+            self.roarRight:SetPoint("LEFT", self.root, "CENTER", offset + drift, 0)
             self.roarRight:SetVertexColor(rc[1], rc[2], rc[3])
             self.roarRight:SetAlpha(a)
         elseif HUD.inCombat and state.rage >= rageThreshold then
-            -- Simmering blood-red warcry pulse at high Rage!
             local w = 0.5 + 0.5 * math.sin(state.roarPhase)
-            local a = (0.16 + 0.34 * w) * rHeat
-            self.roarLeft:SetSize(220 * sc, 440 * sc)
+            local a = (0.22 + 0.42 * w) * rHeat * dAlpha
+            self.roarLeft:SetSize(256 * sc, 512 * sc)
             self.roarLeft:ClearAllPoints()
-            self.roarLeft:SetPoint("RIGHT", self.root, "CENTER", -(R * 0.56), 4 * sc)
+            self.roarLeft:SetPoint("RIGHT", self.root, "CENTER", -offset, 0)
             self.roarLeft:SetVertexColor(1.0, 0.22, 0.12)
             self.roarLeft:SetAlpha(a)
 
-            self.roarRight:SetSize(220 * sc, 440 * sc)
+            self.roarRight:SetSize(256 * sc, 512 * sc)
             self.roarRight:ClearAllPoints()
-            self.roarRight:SetPoint("LEFT", self.root, "CENTER", (R * 0.56), 4 * sc)
+            self.roarRight:SetPoint("LEFT", self.root, "CENTER", offset, 0)
             self.roarRight:SetVertexColor(1.0, 0.22, 0.12)
             self.roarRight:SetAlpha(a)
         else
@@ -1350,32 +1340,33 @@ function W:UpdateTestMode(t, elapsed)
     end
 
     -- Fire a roaring Warcry shockwave pulse every 3.5s in Test Mode!
-    if db.showClassArt ~= false and self.roarLeft and self.roarRight then
+    if self.roarLeft and self.roarRight and (JimJimHUDDB.showClassDesign ~= false) and (db.showClassArt ~= false) then
         local R = JimJimHUDDB.arcRadius or 155
         local sc = R / 155.0
+        local offset = 105 * sc
+        local dAlpha = (JimJimHUDDB and JimJimHUDDB.designAlpha) or 0.90
         local p = (t % 3.5) / 1.35
         if p <= 1.0 then
-            local expand = 1.0 + 0.24 * p
-            local drift = 16 * p * sc
-            local a = (1.0 - p) * 0.92
-            self.roarLeft:SetSize(220 * sc * expand, 440 * sc * expand)
+            local expand = 1.0 + 0.18 * p
+            local drift = 18 * p * sc
+            local a = (1.0 - p) * 0.95 * dAlpha
+            self.roarLeft:SetSize(256 * sc * expand, 512 * sc * expand)
             self.roarLeft:ClearAllPoints()
-            self.roarLeft:SetPoint("RIGHT", self.root, "CENTER", -(R * 0.56) - drift, 4 * sc)
+            self.roarLeft:SetPoint("RIGHT", self.root, "CENTER", -offset - drift, 0)
             self.roarLeft:SetVertexColor(1.0, 0.26, 0.12)
             self.roarLeft:SetAlpha(a)
 
-            self.roarRight:SetSize(220 * sc * expand, 440 * sc * expand)
+            self.roarRight:SetSize(256 * sc * expand, 512 * sc * expand)
             self.roarRight:ClearAllPoints()
-            self.roarRight:SetPoint("LEFT", self.root, "CENTER", (R * 0.56) + drift, 4 * sc)
+            self.roarRight:SetPoint("LEFT", self.root, "CENTER", offset + drift, 0)
             self.roarRight:SetVertexColor(1.0, 0.26, 0.12)
             self.roarRight:SetAlpha(a)
         else
             self.roarLeft:SetAlpha(0)
             self.roarRight:SetAlpha(0)
         end
-        self.hornLeft:SetAlpha(0.88)
-        self.hornRight:SetAlpha(0.88)
-        self.crestTop:SetAlpha(0.95)
+        self.hornLeft:SetAlpha(0.95 * dAlpha)
+        self.hornRight:SetAlpha(0.95 * dAlpha)
     end
 
     self.shoutBtn:SetDesaturated(false, 1.0)
@@ -1443,7 +1434,7 @@ function W:BuildOptionsPanel(panel, O)
         function() return db.showCooldownRow ~= false end,
         function(v) db.showCooldownRow = v; W:ApplyLayout() end)
 
-    optWidgets.showClassArt = O.CreateCheck(panel, "Rage Horns & Warcry Shockwaves Art", 240, -160,
+    optWidgets.showClassArt = O.CreateCheck(panel, "Show Rage Horns & Warcry Waves", 240, -160,
         function() return db.showClassArt ~= false end,
         function(v) db.showClassArt = v; W:ApplyLayout() end)
 

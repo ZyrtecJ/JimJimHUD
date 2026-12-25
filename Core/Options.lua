@@ -224,33 +224,38 @@ local function BuildOptionsFrame()
         HUD:ResetPosition()
     end)
 
-    O.CreateSectionHeader(p1, "Visual Style", 0, -134, 500)
+    O.CreateSectionHeader(p1, "Visual Style & Class Design", 0, -124, 500)
     local styleBox = CreateFrame("Frame", nil, p1, C.BACKDROP_TEMPLATE)
-    styleBox:SetSize(486, 46)
-    styleBox:SetPoint("TOPLEFT", 0, -158)
+    styleBox:SetSize(486, 36)
+    styleBox:SetPoint("TOPLEFT", 0, -146)
     C.ApplyBlizzardBackdrop(styleBox, 0.65, { 0.72, 0.62, 0.36, 0.8 }, false)
     local styleLbl = styleBox:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    styleLbl:SetPoint("TOPLEFT", 12, -8)
-    styleLbl:SetText("Active Style:  |cffffd24cCurved Character Arcs|r")
-    local styleSub = styleBox:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    styleSub:SetPoint("TOPLEFT", 12, -25)
-    styleSub:SetText("Additional layout styles (Compact Bars, Minimal Rings) can be plugged in via HUD.RegisterStyle.")
+    styleLbl:SetPoint("LEFT", 12, 0)
+    styleLbl:SetText("Active Style:  |cffffd24cCurved Character Arcs|r   |cff9ca3af(toggle/tune class artwork below)|r")
 
-    O.CreateSectionHeader(p1, "Sizing, Spread & Opacity", 0, -220, 500)
+    widgets.showClassDesign = O.CreateCheck(p1, "Show Class Artwork Design", 0, -192,
+        function() return JimJimHUDDB.showClassDesign ~= false end,
+        function(v) JimJimHUDDB.showClassDesign = v; HUD:ApplyLayout() end)
 
-    widgets.scale = O.CreateSlider(p1, "HUD Scale", 0, -246, 230, 0.60, 1.50, 0.05, "%.2fx",
+    widgets.designAlpha = O.CreateSlider(p1, "Class Design Opacity", 252, -188, 230, 0.10, 1.00, 0.05, "%.2f",
+        function() return JimJimHUDDB.designAlpha or 0.90 end,
+        function(v) JimJimHUDDB.designAlpha = v; HUD:ApplyLayout() end)
+
+    O.CreateSectionHeader(p1, "Sizing, Spread & Opacity", 0, -238, 500)
+
+    widgets.scale = O.CreateSlider(p1, "HUD Scale", 0, -264, 230, 0.60, 1.50, 0.05, "%.2fx",
         function() return JimJimHUDDB.scale or 1.0 end,
         function(v) JimJimHUDDB.scale = v; HUD:ApplyLayout() end)
 
-    widgets.radius = O.CreateSlider(p1, "Arc Radius / Spread", 252, -246, 230, 125, 220, 2, "%d px",
+    widgets.radius = O.CreateSlider(p1, "Arc Radius / Spread", 252, -264, 230, 125, 220, 2, "%d px",
         function() return JimJimHUDDB.arcRadius or 155 end,
         function(v) JimJimHUDDB.arcRadius = v; HUD:ApplyLayout() end)
 
-    widgets.alphaCombat = O.CreateSlider(p1, "Combat Opacity", 0, -304, 230, 0.25, 1.0, 0.05, "%.2f",
+    widgets.alphaCombat = O.CreateSlider(p1, "Combat Opacity", 0, -320, 230, 0.25, 1.0, 0.05, "%.2f",
         function() return JimJimHUDDB.alphaCombat or 1.0 end,
         function(v) JimJimHUDDB.alphaCombat = v; HUD:UpdateVisibilityAndAlpha() end)
 
-    widgets.alphaOOC = O.CreateSlider(p1, "Out-of-Combat Opacity", 252, -304, 230, 0.00, 1.0, 0.05, "%.2f",
+    widgets.alphaOOC = O.CreateSlider(p1, "Out-of-Combat Opacity", 252, -320, 230, 0.00, 1.0, 0.05, "%.2f",
         function() return JimJimHUDDB.alphaOOC or 0.25 end,
         function(v) JimJimHUDDB.alphaOOC = v; HUD:UpdateVisibilityAndAlpha() end)
 
@@ -332,6 +337,8 @@ function O:Refresh()
     if widgets.hideOOC then widgets.hideOOC:Refresh() end
     if widgets.minimap then widgets.minimap:Refresh() end
     if widgets.sound then widgets.sound:Refresh() end
+    if widgets.showClassDesign then widgets.showClassDesign:Refresh() end
+    if widgets.designAlpha then widgets.designAlpha:Refresh() end
     if widgets.scale then widgets.scale:Refresh() end
     if widgets.radius then widgets.radius:Refresh() end
     if widgets.alphaCombat then widgets.alphaCombat:Refresh() end

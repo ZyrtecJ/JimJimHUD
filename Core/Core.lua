@@ -3,7 +3,7 @@ local ADDON_NAME, HUD = ...
 local C = HUD.Compat
 local SD = HUD.SpecDetector
 
-HUD.version = "1.2.0"
+HUD.version = "1.2.1"
 HUD.classModules = {}
 HUD.activeModule = nil
 HUD.testMode = false
@@ -17,6 +17,8 @@ local DEFAULT_DB = {
     scale = 1.0,
     arcRadius = 155,
     style = "curved_arcs",
+    showClassDesign = true,
+    designAlpha = 0.90,
     alphaCombat = 1.0,
     alphaOOC = 0.25,
     hideOOC = false,

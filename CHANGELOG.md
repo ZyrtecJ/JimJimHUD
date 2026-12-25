@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.2.1 (2026-12-25)
+
+- **Edge-Aligned Class Designs (Zero Interior Overlap, No Top Crests)**:
+  - Removed the cluttered top halo (`PaladinHaloTop.tga`) and top spiked crown (`WarriorCrestTop.tga`) so both top docks and enemy nameplates stay completely clean.
+  - Rebuilt **Paladin Angel Wings** (`PaladinWingLeft/Right.tga`) and **Warrior Spiked Iron Collar & Warcry Shockwaves** (`WarriorHornLeft/Right.tga`, `WarriorShockwaveLeft/Right.tga`) using exact 1:1 arc-edge coordinates with a circular inner-radius mask so **zero pixels bleed inside the curved arcs** toward your character.
+- **Global Class Design Toggle & Opacity Slider**: Added **Show Class Artwork Design** (on by default) and **Class Design Opacity** (`0.10`–`1.00`, default **`0.90`** for crisper visibility) in `/jjh` → **General & Layout**.
+
 ## v1.2.0 (2026-12-24)
 
 - **Distinct Bespoke Class Visuals — Paladin vs. Warrior**:

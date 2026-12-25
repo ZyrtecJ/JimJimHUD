@@ -681,21 +681,16 @@ function P:Init(anchor)
 
     local radius = JimJimHUDDB.arcRadius or 155
 
-    -- 0. Angelic Wings & Celestial Halo Art Layer (behind arcs & top Buff Dock)
+    -- 0. Edge-Aligned Angelic Wings Art Layer (strictly outside arcs; no top crest!)
     local wingL = self.root:CreateTexture(nil, "BACKGROUND", nil, -5)
     wingL:SetTexture(HUD.MEDIA_PATH .. "Paladin\\PaladinWingLeft")
-    wingL:SetAlpha(0.62)
+    wingL:SetAlpha(0.85)
     self.wingLeft = wingL
 
     local wingR = self.root:CreateTexture(nil, "BACKGROUND", nil, -5)
     wingR:SetTexture(HUD.MEDIA_PATH .. "Paladin\\PaladinWingRight")
-    wingR:SetAlpha(0.62)
+    wingR:SetAlpha(0.85)
     self.wingRight = wingR
-
-    local haloTop = self.root:CreateTexture(nil, "BACKGROUND", nil, -4)
-    haloTop:SetTexture(HUD.MEDIA_PATH .. "Paladin\\PaladinHaloTop")
-    haloTop:SetAlpha(0.76)
-    self.haloTop = haloTop
     self.wingPhase = 0
 
     -- 1. Left Primary Curved Arc: Active Seal Duration Timer
@@ -837,31 +832,26 @@ function P:ApplyLayout()
     local db = GetDB()
     local R = JimJimHUDDB.arcRadius or 155
 
-    -- Position & scale angelic wings + celestial halo symmetrically around the arcs
-    if self.wingLeft and self.wingRight and self.haloTop then
-        if db.showClassArt ~= false then
+    -- Position & scale edge-aligned angelic wings (1:1 exact match to arc outer rim; no interior bleed!)
+    if self.wingLeft and self.wingRight then
+        local artOn = (JimJimHUDDB.showClassDesign ~= false) and (db.showClassArt ~= false)
+        if artOn then
             local sc = R / 155.0
-            local ww = 210 * sc
-            local wh = 420 * sc
-            local gap = R * 0.44
+            local ww = 256 * sc
+            local wh = 512 * sc
+            local offset = 105 * sc
             self.wingLeft:SetSize(ww, wh)
             self.wingLeft:ClearAllPoints()
-            self.wingLeft:SetPoint("RIGHT", self.root, "CENTER", -gap, 8 * sc)
+            self.wingLeft:SetPoint("RIGHT", self.root, "CENTER", -offset, 0)
             self.wingLeft:Show()
 
             self.wingRight:SetSize(ww, wh)
             self.wingRight:ClearAllPoints()
-            self.wingRight:SetPoint("LEFT", self.root, "CENTER", gap, 8 * sc)
+            self.wingRight:SetPoint("LEFT", self.root, "CENTER", offset, 0)
             self.wingRight:Show()
-
-            self.haloTop:SetSize(216 * sc, 108 * sc)
-            self.haloTop:ClearAllPoints()
-            self.haloTop:SetPoint("TOP", self.root, "TOP", 0, 14)
-            self.haloTop:Show()
         else
             self.wingLeft:Hide()
             self.wingRight:Hide()
-            self.haloTop:Hide()
         end
     end
 
@@ -1603,31 +1593,28 @@ function P:OnUpdate(elapsed)
     self.blessBtn:UpdateAnimation(elapsed)
     self.utilBtn:UpdateAnimation(elapsed)
 
-    -- Celestial Angel Wing breathing / proc flare animation
-    if db.showClassArt ~= false and self.wingLeft and self.wingRight and self.haloTop then
+    -- Celestial Angel Wing breathing / proc flare animation (respects Design Opacity slider!)
+    if self.wingLeft and self.wingRight and (JimJimHUDDB.showClassDesign ~= false) and (db.showClassArt ~= false) then
+        local dAlpha = (JimJimHUDDB and JimJimHUDDB.designAlpha) or 0.90
         self.wingPhase = (self.wingPhase or 0) + elapsed * 2.2
         local breath = 0.5 + 0.5 * math.sin(self.wingPhase)
         local flare = state.vigilActive or state.infusionActive or state.castActive or (state.echoCount >= 3) or state.hsActive
-        local wAlpha, hAlpha
+        local wAlpha
         if flare then
-            wAlpha = 0.86 + 0.14 * breath
-            hAlpha = 0.92 + 0.08 * breath
-            self.wingLeft:SetVertexColor(1.0, 0.98, 0.82)
-            self.wingRight:SetVertexColor(1.0, 0.98, 0.82)
+            wAlpha = 1.00 * dAlpha
+            self.wingLeft:SetVertexColor(1.0, 0.98, 0.84)
+            self.wingRight:SetVertexColor(1.0, 0.98, 0.84)
         elseif HUD.inCombat or state.activeSeal then
-            wAlpha = 0.70 + 0.14 * breath
-            hAlpha = 0.80 + 0.12 * breath
-            self.wingLeft:SetVertexColor(1.0, 0.92, 0.56)
-            self.wingRight:SetVertexColor(1.0, 0.92, 0.56)
+            wAlpha = (0.88 + 0.12 * breath) * dAlpha
+            self.wingLeft:SetVertexColor(1.0, 0.94, 0.58)
+            self.wingRight:SetVertexColor(1.0, 0.94, 0.58)
         else
-            wAlpha = 0.48 + 0.10 * breath
-            hAlpha = 0.62 + 0.10 * breath
-            self.wingLeft:SetVertexColor(1.0, 0.88, 0.42)
-            self.wingRight:SetVertexColor(1.0, 0.88, 0.42)
+            wAlpha = (0.76 + 0.12 * breath) * dAlpha
+            self.wingLeft:SetVertexColor(1.0, 0.90, 0.44)
+            self.wingRight:SetVertexColor(1.0, 0.90, 0.44)
         end
         self.wingLeft:SetAlpha(wAlpha)
         self.wingRight:SetAlpha(wAlpha)
-        self.haloTop:SetAlpha(hAlpha)
     end
 
     -- Show or hide actionable alert banner
@@ -1708,13 +1695,13 @@ function P:UpdateTestMode(t, elapsed)
         self.rightArc:UpdateAnimation(elapsed)
     end
 
-    if db.showClassArt ~= false and self.wingLeft and self.wingRight and self.haloTop then
+    if self.wingLeft and self.wingRight and (JimJimHUDDB.showClassDesign ~= false) and (db.showClassArt ~= false) then
+        local dAlpha = (JimJimHUDDB and JimJimHUDDB.designAlpha) or 0.90
         local breath = 0.5 + 0.5 * math.sin(t * 3.0)
-        self.wingLeft:SetVertexColor(1.0, 0.96, 0.72)
-        self.wingRight:SetVertexColor(1.0, 0.96, 0.72)
-        self.wingLeft:SetAlpha(0.76 + 0.22 * breath)
-        self.wingRight:SetAlpha(0.76 + 0.22 * breath)
-        self.haloTop:SetAlpha(0.84 + 0.14 * breath)
+        self.wingLeft:SetVertexColor(1.0, 0.96, 0.74)
+        self.wingRight:SetVertexColor(1.0, 0.96, 0.74)
+        self.wingLeft:SetAlpha((0.86 + 0.14 * breath) * dAlpha)
+        self.wingRight:SetAlpha((0.86 + 0.14 * breath) * dAlpha)
     end
 
     self.auraBtn:SetDesaturated(false, 1.0)
@@ -1785,7 +1772,7 @@ function P:BuildOptionsPanel(panel, O)
         function() return db.showCooldownRow ~= false end,
         function(v) db.showCooldownRow = v; P:ApplyLayout() end)
 
-    optWidgets.showClassArt = O.CreateCheck(panel, "Angelic Wings & Celestial Halo Art", 0, -158,
+    optWidgets.showClassArt = O.CreateCheck(panel, "Show Angelic Wings Design", 0, -158,
         function() return db.showClassArt ~= false end,
         function(v) db.showClassArt = v; P:ApplyLayout() end)
 
