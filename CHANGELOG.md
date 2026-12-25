@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.1.0 (2026-12-24)
+
+- **New Class Module — Warrior (`Classes\Warrior.lua`)**: Added a bespoke **Forged Bloodsteel & Molten Rage** curved-arc HUD for Arms, Fury, and Protection Warriors in WoW Forever (`16001`), inspired by *Forever Warrior Hud*, *Ultimate Warrior*, *Max Warrior Suite*, *Warcry - Warrior HUD*, and *WeaponSwingTimer - Queuing*:
+  - **Left Curved Arc — Live Rage Gauge (`0..100`)**: Crimson-to-molten gradient with pulsing `DUMP!` glow above your configurable Rage threshold (default `60`), **inner gem sockets** for *Shield Block* charges (Protection) or *Flurry* stacks (Fury), and a clickable **Heroic Strike / Cleave** cap medallion (right-click to switch).
+  - **Right Curved Arc — Exact `PLAYER_SWING` Timer + Cast/Channel Bar**: Server-authoritative main-hand swing timer that turns **blazing forge-orange** when *Heroic Strike* or *Cleave* is queued (`Compat.IsCurrentSpell`), optional concentric **Off-Hand Dual-Wield** swing arc (auto-shown only when dual-wielding), and seamless doubling as a spell cast/channel bar.
+  - **Top-Center Stance & Buff Dock**: Stance-colored clickable *Battle* / *Defensive* / *Berserker* stance buttons, **Battle Shout** status & missing-in-combat alert, and quick *Berserker Rage* / *Bloodrage* button.
+  - **Combat-Safe Reactive Proc Row**: Clickable *Overpower*, *Revenge*, *Execute*, and *Victory Rush* buttons that stay dimmed when inactive and pop to full brightness + pulse + alert banner when proc-ready (with stance-dance cues like `BATTLE` / `DEF` when in the wrong stance).
+  - **Bottom Cooldown Crescent & Dedicated Warrior Options Tab**: Up to 7 spec-ordered known cooldown spells (unknown spells auto-hide), full Test/Preview mode (`/jjh test`), and Rage dump threshold slider.
+- **Added `Compat.IsCurrentSpell`**: Secret-value-safe helper for detecting queued next-melee abilities (*Heroic Strike* / *Cleave*).
+
 ## v1.0.4 (2026-12-24)
 
 - **Exact Swing Timer Sync via `PLAYER_SWING`**: Switched the melee swing arc from estimated `PLAYER_ENTER_COMBAT` cadence to WoW Forever's native server-authoritative `PLAYER_SWING(swingDuration, swingType)` event so it never starts early when out of melee range and matches Blizzard's built-in `Main Hand` swing timer precisely. Also cleared swing state on cast end instead of guessing a fresh swing.

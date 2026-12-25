@@ -465,6 +465,24 @@ function C.IsSpellUsable(spellIDOrName)
     return true, false
 end
 
+-- Returns true if the given spell is currently queued / active (e.g., Heroic Strike / Cleave next-melee swing)
+function C.IsCurrentSpell(spellIDOrName)
+    if not spellIDOrName then return false end
+    local target = C.ResolveSpellID(spellIDOrName) or spellIDOrName
+    if C_Spell and C_Spell.IsCurrentSpell then
+        local ok, cur = pcall(C_Spell.IsCurrentSpell, target)
+        if ok and not C.IsSecret(cur) then
+            return cur and true or false
+        end
+    elseif IsCurrentSpell then
+        local ok, cur = pcall(IsCurrentSpell, target)
+        if ok and not C.IsSecret(cur) then
+            return cur and true or false
+        end
+    end
+    return false
+end
+
 -- Returns true only if the given spell costs Mana (power type 0, cost > 0).
 -- Returns false for 0-mana abilities like Paladin Auras or secret values.
 function C.SpellCostsMana(spellIDOrName)

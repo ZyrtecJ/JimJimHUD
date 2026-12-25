@@ -17,11 +17,19 @@ Built as a multi-class framework where each class gets its own tailored HUD aest
 ### Paladin Module (`Classes\Paladin.lua`)
 Cathedral Gold & Radiant Light aesthetic:
 - **Left Curved Arc — Active Seal Timer**: Color-coded for *Righteousness, Command, Fury, Crusader, Justice, Light, Wisdom* with expiring pulse/sound warning and missing-seal combat alert.
-- **Right Curved Arc — Spec-Adaptive**:
-  - **Retribution**: Melee swing timer with twist-window highlight, **3 Echo gems** for *Unsealed Wrath* (with 3-Echo swap callout), and *Vengeance* stacks.
-  - **Protection**: **Holy Shield** duration arc + **4 charge gems**, *Redoubt* / *Shieldsworn* status, and urgent **Righteous Fury Missing** alert.
-  - **Holy**: **Light's Vigil** AoE *Holy Shock* window, **Infusion of Light** proc glow, *Oath of Light* status, and **5-second rule** mana regen ticker.
-- **Clickable Medallions**: Primary Seal (+ Ret Twist Seal), active Aura (live stance-bar tracking), Self-Blessing (`[@player]` macro), spec utility (*Righteous Fury* / *Oath of Light* / *Blessing of Freedom* or *Exorcism*), and a bottom crescent of up to 7 known cooldown spells (unknown spells auto-hide).
+- **Right Curved Arc — Spec-Adaptive + Cast/Channel Bar**:
+  - **Retribution**: Exact `PLAYER_SWING` melee swing timer with twist-window highlight, **3 Echo gems** for *Unsealed Wrath* (with 3-Echo swap callout), and *Vengeance* stacks.
+  - **Protection**: **Holy Shield** duration arc + **4 charge gems** (or live `PLAYER_SWING` before Holy Shield is trained), *Redoubt* / *Shieldsworn* status, and urgent **Righteous Fury Missing** alert.
+  - **Holy**: **Light's Vigil** AoE *Holy Shock* window, **Infusion of Light** proc glow, *Oath of Light* status, and opt-in **5-second rule** mana regen ticker.
+  - Doubles seamlessly as a curved **Spell Cast / Channel Bar** across all specs.
+- **Interactive Medallions**: Primary Seal (+ Ret Twist Seal), spec-matched right cap, **Top-Center Buff & Aura Dock** (static status toggles — Aura, Self-Blessing, Spec Utility), and a bottom crescent of up to 7 known cooldown spells (unknown spells auto-hide).
+
+### Warrior Module (`Classes\Warrior.lua`)
+Forged Bloodsteel & Molten Rage aesthetic:
+- **Left Curved Arc — Live Rage Gauge (`0..100`)**: Crimson-to-molten gradient with pulsing `DUMP!` glow above your Rage threshold, inner **Shield Block** (Prot) / **Flurry** (Fury) gem sockets, and clickable **Heroic Strike / Cleave** cap medallion.
+- **Right Curved Arc — Exact `PLAYER_SWING` + Queue Highlight + Cast/Channel Bar**: Highlights **forge-orange** when *Heroic Strike* / *Cleave* is queued, includes an auto-shown concentric **Off-Hand Dual-Wield** swing arc, and doubles as a spell cast/channel bar.
+- **Top-Center Stance & Shout Dock**: Clickable *Battle* / *Defensive* / *Berserker* stance buttons, **Battle Shout** tracker/missing alert, and quick *Berserker Rage* / *Bloodrage* button.
+- **Reactive Proc Row & Cooldown Crescent**: Combat-safe clickable *Overpower*, *Revenge*, *Execute*, and *Victory Rush* medallions with stance-dance cues (`BATTLE` / `DEF`), plus up to 7 spec-ordered known cooldown spells.
 
 ## Slash Commands
 - `/jjh` or `/jimjimhud` — Open options panel

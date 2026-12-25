@@ -20,3 +20,4 @@ Core\ResourceArcs.lua
 Core\Core.lua
 Core\Options.lua
 Classes\Paladin.lua
+Classes\Warrior.lua
