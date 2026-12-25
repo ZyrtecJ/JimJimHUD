@@ -3,7 +3,7 @@ local ADDON_NAME, HUD = ...
 local C = HUD.Compat
 local SD = HUD.SpecDetector
 
-HUD.version = "2.3.0"
+HUD.version = "2.4.0"
 HUD.classModules = {}
 HUD.activeModule = nil
 HUD.testMode = false
@@ -36,6 +36,7 @@ local DEFAULT_DB = {
     profiles = {},
     tankTools = {},
     runReport = {},
+    readyCheck = {},
     positions = {},
     swingTimer = {
         enabled = true,
@@ -68,6 +69,11 @@ local DEFAULT_CHAR_DB = {
     },
     mage = {
         armorChoice = "AUTO",
+    },
+    warlock = {
+        assignCurse = "NONE",
+        assignCC = "NONE",
+        assignSS = "",
     },
 }
 
@@ -589,6 +595,13 @@ local function RegisterSlashCommands()
             if sub == "demo" then HUD.RunReport:ShowDemoReport()
             elseif sub == "reset" then HUD.RunReport:StartRun("Manual"); HUD:Print("Run report reset.")
             else HUD.RunReport:ShowReport() end
+        elseif cmd == "rc" or cmd == "readycheck" then
+            local sub = (arg or ""):lower()
+            if sub == "preview" or sub == "test" then
+                if HUD.ReadyCheck then HUD.ReadyCheck:Show(true) end
+            elseif HUD.ReadyCheck then
+                HUD.ReadyCheck:Toggle()
+            end
         elseif cmd == "tank" then
             if arg:lower() == "test" then
                 HUD.TankTools:SetPreview(not HUD.TankTools.preview)
@@ -608,7 +621,7 @@ local function RegisterSlashCommands()
                 HUD:Print("Usage: /jjh profile <save|load|list> [name]")
             end
         elseif cmd == "new" then
-            HUD:Print("v2.3.0: Mage v2.0 (Max Mage Suite Forever parity: Mana thresholds + Escape Reserve, Arcane/Fire/Frost priority & Forever procs, Hardcore survival escape banner, Multi-Mage Polymorph Panel & Frost Nova CC bars, clickable OOC Group Buffs panel, Reagents/Raid Bag check, dual Frost-Fire living artwork, Run Report)!")
+            HUD:Print("v2.4.0: Universal Ready Check Companion (/jjh rc) + Warlock v2.0 (Multi-Target DoTs, Summon Queue, Raid Assignments, Soul Shards, Channel Ticks, Forever procs, Demonic Horns & Fel Soulfire living art, Run Report)!")
         elseif cmd == "bars" or cmd == "hp" then
             JimJimHUDDB.showResourceArcs = not JimJimHUDDB.showResourceArcs
             HUD:ApplyLayout()
@@ -701,6 +714,7 @@ bootFrame:SetScript("OnEvent", function(_, event)
         HUD.SwingTimer:Init()
         if HUD.TankTools then HUD.TankTools:Init() end
         if HUD.RunReport then HUD.RunReport:Init() end
+        if HUD.ReadyCheck then HUD.ReadyCheck:Init() end
 
         -- Quiet repetitive UI combat error spam when enabled
         if UIErrorsFrame and UIErrorsFrame.AddMessage then

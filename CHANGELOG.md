@@ -1,5 +1,24 @@
 # Changelog
 
+## v2.4.0 (2026-12-25)
+
+Adds a universal **Core Ready Check Companion** (for ALL classes!) and **Class #5: Warlock v2.0** (*Warlock_Hud* parity + bespoke **Obsidian Demonic Horns & Fel Soulfire** edge-aligned living artwork + additive Void/Fel surges!).
+
+### Core Ready Check Companion (`Core\ReadyCheck.lua`, `/jjh rc [preview]`)
+- **Cross-Class Readiness Sidecar**: Opens automatically on Blizzard's `READY_CHECK` (never auto-answers Ready/Not Ready!) and auto-closes on `READY_CHECK_FINISHED`. Movable in Edit Mode (`readyCheck`) with **Preview** & **Refresh** buttons and its own **`Ready Check`** Settings tab across ALL classes!
+- **6 Clear Status Badges**: `READY` (green), `MISSING` (red), `EXPIRING` (amber), `UNKNOWN` (grey when protected in combat), `OPT` (gold), `N/A` (slate-blue when no group provider class exists in `auto` mode).
+- **Universal Checks**: *Well Fed* (Classic + Forever 1.60.1 IDs), *Flask*, *Forever Elixirs*, *Weapon Coating* (`GetWeaponEnchantInfo`), **Group Buffs** (*Arcane Intellect, Fortitude, Mark of the Wild, Divine Spirit, Kings, Salvation, Battle Shout*), **Fishing Rod Equipment Check** (flags if a fishing pole is still equipped!), and **Class Essentials** via `BuildReadyCheckRows` (Warlock, Paladin, Shaman, Mage built-in).
+
+### Warlock v2.0 (`Classes\Warlock.lua` + `Media\Warlock\`)
+- **Demonic Horns & Fel Soulfire Artwork (`Media\Warlock\`)**: Edge-aligned obsidian demonic curving horns backlit by fel-emerald soulfire flames and void-amethyst ribbons (`WarlockFelLeft.tga` / `WarlockFelRight.tga`), tintable additive **Fel/Void Surge** layers (`WarlockSurgeLeft.tga` / `WarlockSurgeRight.tga`), and horned obsidian ring bezel (`WarlockRingFrame.tga`). Zero interior arc bleed, zero top crest!
+- **Left Mana Arc & Soul Shard Pill (`/jjh shards [clean]`)**: Secret-safe native curved Mana gauge + live Soul Shard counter with **Low / High / Regular-Bag Overflow** warnings and safe OOC excess shard deletion respecting minimum reserve.
+- **Right Cast/Channel Arc with Tick Markers & Racial Arc**: School-tinted casts/channels with **gold tick notches** for *Drain Soul, Drain Life, Drain Mana, Wrack (1316697),* and *Rain of Fire*, plus thin inner **Racial** arc.
+- **Target DoTs & Forever Procs**: Tracks *Corruption, Immolate, Siphon Life, Banes (Agony, Doom, Havoc), Curses (Elements, Weakness, Recklessness, Tongues, Exhaustion), Demonic Brand (1293696),* and *Improved Shadow Bolt*, plus **assignment mismatch alerts** and Forever procs (*Shadow Trance / Nightfall, Decimation, Soul Harvest, Shadow and Flame, Power Infusion*).
+- **Multi-Target DoTs Window (`/jjh multi test`, view-only)**: Tracks up to **16 enemies** from `target/focus/mouseover/partyNtarget/raidNtarget/nameplate1..40` (zero CLEU) with raid markers, 20%/35% execute lines, threat tags (`LO/MD/HI`), DoT icons, and estimated remaining damage / `KILL` highlight!
+- **Summon Request Queue (`/jjh summon [test|clear]`)**: Listens to party/raid/instance/whisper keywords (`123, summ, summon`), auto-removes nearby arrivals (`~40y`), and exposes clickable OOC `SecureActionButtonTemplate` summon buttons (`SecureHandlerStateTemplate [combat] hide; show`).
+- **Raid Assignments (`/jjh assign [test]`)**, **Pet Health Warning (`<= 35%` or missing without Demonic Sacrifice)**, **Cooldowns Row** (`Only on cooldown` option + keybinds), **Run Report**, **Ready Check Essentials**, and **5 Dynamic Warlock Sidebar Tabs**.
+- **Core Improvement**: `Options.lua` now omits the `Swing Timer` tab on non-melee classes (`usesSwingTimer == false`).
+
 ## v2.3.0 (2026-12-25)
 
 Adds **Class #4: Mage v2.0** (*Max Mage Suite Forever* feature parity + bespoke **Dual-Elemental Glacial Frost / Blazing Phoenix Fire** edge-aligned living artwork & additive Arcane-Shatter surges!) with **zero CLEU**, full secret-value safety, and automated Run Report integration.

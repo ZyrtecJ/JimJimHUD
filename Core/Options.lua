@@ -882,6 +882,37 @@ function O:ApplyTheme()
     end
 end
 
+local function BuildReadyCheckTab(p)
+    local rc = HUD.ReadyCheck
+    if not rc then return end
+    local db = rc.GetDB()
+    local req = db.required
+    O.CreateSectionHeader(p, "Ready Check Companion (All Classes)", 0, -4, 452)
+    O.CreateToggle(p, "Enable Ready Check", "Sidecar window on Blizzard Ready Check.", 0, -26, 214, function() return db.enabled end, function(v) db.enabled = v end)
+    O.CreateToggle(p, "Auto-open on pull check", "Opens on READY_CHECK (never auto-answers).", 234, -26, 214, function() return db.autoOpenOnReadyCheck end, function(v) db.autoOpenOnReadyCheck = v end)
+    O.CreateToggle(p, "Auto-close when done", "Closes window when check finishes.", 0, -54, 214, function() return db.autoCloseOnFinish end, function(v) db.autoCloseOnFinish = v end)
+    O.CreateDropdown(p, "Group buffs", "Require when provider class is present.", 234, -54, 214,
+        { { value = "auto", label = "Auto" }, { value = "always", label = "Always" }, { value = "never", label = "Never" } },
+        function() return db.groupBuffMode end, function(v) db.groupBuffMode = v end)
+    O.CreateStepper(p, "Expiring threshold", "Flag buffs under N minutes.", 0, -86, 214, 1, 15, 1, "%dm", function() return db.expiringMinutes end, function(v) db.expiringMinutes = v end)
+    O.CreateActionButton(p, "Preview Ready Check", 234, -86, 156, 24, function() rc:Show(true) end)
+
+    O.CreateSectionHeader(p, "Required Checks", 0, -124, 452)
+    O.CreateToggle(p, "Well Fed", "Any recognized food buff.", 0, -146, 214, function() return req.wellfed end, function(v) req.wellfed = v end)
+    O.CreateToggle(p, "Flask", "Require an active flask.", 234, -146, 214, function() return req.flask end, function(v) req.flask = v end)
+    O.CreateToggle(p, "Elixir", "Require an active Forever elixir.", 0, -174, 214, function() return req.elixir end, function(v) req.elixir = v end)
+    O.CreateToggle(p, "Weapon Coating", "Oil, stone, Firestone, Spellstone or imbue.", 234, -174, 214, function() return req.coating end, function(v) req.coating = v end)
+    O.CreateToggle(p, "Arcane Intellect", "Mage buff.", 0, -202, 214, function() return req.int end, function(v) req.int = v end)
+    O.CreateToggle(p, "Fortitude", "Priest stamina buff.", 234, -202, 214, function() return req.fort end, function(v) req.fort = v end)
+    O.CreateToggle(p, "Mark of the Wild", "Druid buff.", 0, -230, 214, function() return req.motw end, function(v) req.motw = v end)
+    O.CreateToggle(p, "Divine Spirit", "Priest spirit buff.", 234, -230, 214, function() return req.spirit end, function(v) req.spirit = v end)
+    O.CreateToggle(p, "Blessing of Kings", "Paladin Kings.", 0, -258, 214, function() return req.kings end, function(v) req.kings = v end)
+    O.CreateToggle(p, "Blessing of Salvation", "Paladin threat blessing.", 234, -258, 214, function() return req.salv end, function(v) req.salv = v end)
+    O.CreateToggle(p, "Battle Shout", "Warrior AP shout.", 0, -286, 214, function() return req.battleShout end, function(v) req.battleShout = v end)
+    O.CreateToggle(p, "Fishing Rod Check", "Warn if fishing pole equipped!", 234, -286, 214, function() return req.fishingRod end, function(v) req.fishingRod = v end)
+    O.CreateToggle(p, "Class Essentials", "Armor, shards, pet, stones, reagents.", 0, -314, 214, function() return req.classEssentials end, function(v) req.classEssentials = v end)
+end
+
 function BuildFrame()
     if optFrame then return optFrame end
 
@@ -1020,22 +1051,33 @@ function BuildFrame()
     end)
 
     -- Dynamically mount tabs based on active HUD's capabilities!
+    local showSwing = not (HUD.activeModule and HUD.activeModule.capabilities and HUD.activeModule.capabilities.usesSwingTimer == false)
     if HUD.activeModule and HUD.activeModule.BuildSidebarTabs then
         HUD.activeModule:BuildSidebarTabs(O)
         if HUD.TankTools and HUD.TankTools:IsTankSpecActive() then
             O.AddTab("tank", "Tank Tools", "Interface\\Icons\\Ability_Warrior_DefensiveStance", BuildTankToolsTab)
         end
+        if HUD.ReadyCheck then
+            O.AddTab("readycheck", "Ready Check", "Interface\\Icons\\Spell_Holy_BlessedRecovery", BuildReadyCheckTab)
+        end
         if HUD.RunReport then
             O.AddTab("runreport", "Run Report", "Interface\\Icons\\INV_Misc_Note_01", BuildRunReportTab)
         end
-        O.AddTab("swing", "Swing Timer", "Interface\\Icons\\INV_Sword_04", BuildSwingTab)
+        if showSwing then
+            O.AddTab("swing", "Swing Timer", "Interface\\Icons\\INV_Sword_04", BuildSwingTab)
+        end
         O.AddTab("general", "General & Spec", "Interface\\Icons\\INV_Misc_Gear_01", BuildGeneralSpecTab)
     else
         O.AddTab("general", "General & Spec", "Interface\\Icons\\INV_Misc_Gear_01", BuildGeneralSpecTab)
+        if HUD.ReadyCheck then
+            O.AddTab("readycheck", "Ready Check", "Interface\\Icons\\Spell_Holy_BlessedRecovery", BuildReadyCheckTab)
+        end
         if HUD.RunReport then
             O.AddTab("runreport", "Run Report", "Interface\\Icons\\INV_Misc_Note_01", BuildRunReportTab)
         end
-        O.AddTab("swing", "Swing Timer", "Interface\\Icons\\INV_Sword_04", BuildSwingTab)
+        if showSwing then
+            O.AddTab("swing", "Swing Timer", "Interface\\Icons\\INV_Sword_04", BuildSwingTab)
+        end
         if HUD.activeModule and HUD.activeModule.BuildOptionsPanel then
             local _, locClass = SD.GetPlayerClass()
             O.AddTab("class", locClass or "Class", HUD.activeModule.icon, function(p)

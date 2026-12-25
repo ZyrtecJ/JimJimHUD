@@ -21,6 +21,7 @@ Core\EditMode.lua
 Core\SwingTimer.lua
 Core\TankTools.lua
 Core\RunReport.lua
+Core\ReadyCheck.lua
 Core\ResourceArcs.lua
 Core\Core.lua
 Core\SetupGuide.lua
@@ -29,3 +30,4 @@ Classes\Paladin.lua
 Classes\Warrior.lua
 Classes\Shaman.lua
 Classes\Mage.lua
+Classes\Warlock.lua

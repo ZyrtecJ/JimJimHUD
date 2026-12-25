@@ -75,6 +75,18 @@ local function NewMetrics()
         manaGemUsed = 0,
         scorchUp = 0,
         wintersChillUp = 0,
+        dotsCast = 0,
+        nightfallProcs = 0,
+        decimationProcs = 0,
+        soulHarvestProcs = 0,
+        shadowAndFlameProcs = 0,
+        petHealthWarns = 0,
+        summonsDone = 0,
+        stonesCreated = 0,
+        fearBanishCast = 0,
+        corruptionUp = 0,
+        immolateUp = 0,
+        baneUp = 0,
     }
 end
 
@@ -264,6 +276,9 @@ function RR:ShowDemoReport()
             hotStreakProcs = 14, fofProcs = 17, clearcastProcs = 21, missileBarrageProcs = 12,
             evocationUsed = 3, manaGemUsed = 4,
             scorchUp = 13 * 60 + 40, wintersChillUp = 14 * 60 + 10,
+            dotsCast = 64, nightfallProcs = 14, decimationProcs = 9, soulHarvestProcs = 11, shadowAndFlameProcs = 13,
+            petHealthWarns = 1, summonsDone = 4, stonesCreated = 6, fearBanishCast = 7,
+            corruptionUp = 15 * 60, immolateUp = 12 * 60 + 20, baneUp = 14 * 60 + 30,
         },
     }
     self:ShowReport(demo)
