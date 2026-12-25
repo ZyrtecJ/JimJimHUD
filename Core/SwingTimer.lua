@@ -192,9 +192,13 @@ function ST:ApplyStyle()
     self:RefreshVisibility()
 end
 
+local function ClassUsesSwing()
+    return not (HUD.activeModule and HUD.activeModule.capabilities and HUD.activeModule.capabilities.usesSwingTimer == false)
+end
+
 function ST:IsEnabled()
     local db = GetDB()
-    return db.enabled == true
+    return db.enabled == true and ClassUsesSwing()
 end
 
 function ST:IsActive()
@@ -224,7 +228,7 @@ function ST:RefreshVisibility()
         self.frame:Show()
         return
     end
-    if not db.enabled then
+    if not db.enabled or not ClassUsesSwing() then
         self.frame:Hide()
         return
     end
@@ -258,7 +262,7 @@ function ST:Update(now)
         return
     end
 
-    if not db.enabled or (db.onlyInCombat and not HUD.inCombat) then
+    if not db.enabled or not ClassUsesSwing() or (db.onlyInCombat and not HUD.inCombat) then
         self.frame:Hide()
         return
     end

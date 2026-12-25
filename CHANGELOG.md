@@ -1,5 +1,19 @@
 # Changelog
 
+## v2.3.0 (2026-12-25)
+
+Adds **Class #4: Mage v2.0** (*Max Mage Suite Forever* feature parity + bespoke **Dual-Elemental Glacial Frost / Blazing Phoenix Fire** edge-aligned living artwork & additive Arcane-Shatter surges!) with **zero CLEU**, full secret-value safety, and automated Run Report integration.
+
+### Mage v2.0 (`Classes\Mage.lua` + `Media\Mage\`)
+- **Dual-Elemental Living Artwork (`Media\Mage\`)**: Edge-aligned **Glacial Frost Crystals & Arcane Runic Lattice** on the left arc (`MageArcaneLeft.tga`), **Blazing Phoenix Fire Plumes & Gold Filigree** on the right arc (`MageArcaneRight.tga`), tintable additive **Arcane Shatter / Elemental Surge** burst layers (`MageBurstLeft.tga` / `MageBurstRight.tga`), and bespoke faceted **Arcane-Crystal Ring Bezel** (`MageRingFrame.tga`). Frost gently breathes, Fire flickers, and procs blast elemental surges outward!
+- **Secret-Safe Mana Arc + Threshold Marks & Cast/Shield Arc**: Native masked curved Mana arc with visual **Low / Escape Reserve / Ready** notch ticks; right arc shows school-tinted spell casts & channels (waking OOC opacity) and active *Ice Barrier* / *Mana Shield* / *Ice Block* / *Arcane Power* / *Combustion* timers, plus thin inner **Racial** arc.
+- **Spec-Adaptive Priority & Forever Procs**: Display-only priority row for **Arcane** (*Arcane Power, Presence of Mind, Arcane Missiles on Clearcasting / Missile Barrage, Arcane Blast*), **Fire** (*Combustion, Pyroblast on Hot Streak or opener, Improved Scorch stacks, Fire Blast, Fireball / Frostfire Bolt*), and **Frost** (*Ice Barrier, Ice Lance on Fingers of Frost / frozen targets, Frost Nova / Cone of Cold close-range, Frostbolt*). Includes *Counterspell* on casting target, *Remove Lesser Curse* on player curse, Escape Reserve mana gating, and live action-bar/macro keybinds. *(Note: `Icy Veins` and `Molten Armor` excluded — not in WoW Forever!)*
+- **Hardcore Survival Escape Banner**: Below configurable HP % in combat, highlights the first ready escape (`Ice Block [+ Cold Snap]` → `Frost Nova [+ Blink]` → `Blink` → `Ice Barrier` → `Mana Shield` → `Polymorph`) plus contextual low-mana prompts (*Mana Gem*, *Evocation*, *Drink*).
+- **Multi-Mage Polymorph & Frost Nova CC Panel (`/jjh poly [on|off|test|list]`)**: Tracks your *Polymorph* (all variants, `20/30/40/50s`) & *Frost Nova* (`8s`) plus party/raid Mages' *Polymorphs* via `UNIT_SPELLCAST_SUCCEEDED` and periodic unit/nameplate scans (**zero CLEU**, zero secure buttons — works in combat!). Optional break-warning sound.
+- **Clickable OOC Group Buffs Panel (`/jjh group [on|off|test]`)**: `SecureHandlerStateTemplate` container auto-hidden in combat (`RegisterStateDriver("[combat] hide; show")`). Per-class rows with clickable **INT** (*Arcane Intellect / Brilliance*) and **MAGIC** (*Amplify / Dampen Magic*) macro cells.
+- **Status Row, Cooldown Row, Reagents & 5 Dynamic Sidebar Tabs**: Tracks Armor, Arcane Intellect, Ice Barrier, best Mana Gem (count/CD), Evocation, low-reagent count (*Arcane Powder, Rune of Teleportation, Rune of Portals, Light Feather*), plus **Raid Buffs on You** & **Raid Bag / Reagents** panel inside **Group Buffs & Bags** tab.
+- **Core Improvements**: Added `C.HasPlayerDebuffType` (`Core\Compat.lua`), automatic melee Swing Timer suppression for non-melee classes (`usesSwingTimer = false` in `Core\SwingTimer.lua`), and Mage **Run Report** metrics (`Core\RunReport.lua`).
+
 ## v2.2.0 (2026-12-25)
 
 Completes **Shaman v2.0** (*ShamanForever* feature parity + keeping our Storm Sapphire Carved Totem Collar & Chain-Lightning Surges!) and **backports WoW Forever `16001` engine accuracy upgrades** from `PaladinSealHUD`, `ForeverWarriorHUD`, and `ShamanForever` across Core, Paladin, and Warrior!

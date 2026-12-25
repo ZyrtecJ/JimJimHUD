@@ -28,3 +28,4 @@ Core\Options.lua
 Classes\Paladin.lua
 Classes\Warrior.lua
 Classes\Shaman.lua
+Classes\Mage.lua

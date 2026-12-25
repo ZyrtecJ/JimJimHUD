@@ -1019,6 +1019,31 @@ function C.HasPurgeableMagicBuff(unit, maxDurSec)
     return false, nil, nil
 end
 
+-- Secret-safe player debuff type check (e.g., "Curse" for Remove Lesser Curse)
+function C.HasPlayerDebuffType(wantedType)
+    if not wantedType or wantedType == "" then return false end
+    if C_UnitAuras and C_UnitAuras.GetDebuffDataByIndex then
+        for i = 1, 40 do
+            local ok, aura = pcall(C_UnitAuras.GetDebuffDataByIndex, "player", i)
+            if not ok or not aura then break end
+            local dt = C.SafeString(aura.dispelName)
+            if dt == wantedType then
+                return true, C.SafeString(aura.name), (not C.IsSecret(aura.icon)) and aura.icon or nil
+            end
+        end
+    elseif UnitDebuff then
+        for i = 1, 40 do
+            local ok, name, icon, _, dispelType = pcall(UnitDebuff, "player", i)
+            if not ok or not name then break end
+            local dt = C.SafeString(dispelType)
+            if dt == wantedType then
+                return true, C.SafeString(name), (not C.IsSecret(icon)) and icon or nil
+            end
+        end
+    end
+    return false
+end
+
 -- Returns true if the player's breath mirror timer is actively draining underwater
 function C.IsUnderwaterBreathing()
     if not GetMirrorTimerInfo then return false, 0 end

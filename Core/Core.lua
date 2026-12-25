@@ -3,7 +3,7 @@ local ADDON_NAME, HUD = ...
 local C = HUD.Compat
 local SD = HUD.SpecDetector
 
-HUD.version = "2.2.0"
+HUD.version = "2.3.0"
 HUD.classModules = {}
 HUD.activeModule = nil
 HUD.testMode = false
@@ -65,6 +65,9 @@ local DEFAULT_CHAR_DB = {
         earthTotem = nil,
         waterTotem = nil,
         airTotem = nil,
+    },
+    mage = {
+        armorChoice = "AUTO",
     },
 }
 
@@ -605,7 +608,7 @@ local function RegisterSlashCommands()
                 HUD:Print("Usage: /jjh profile <save|load|list> [name]")
             end
         elseif cmd == "new" then
-            HUD:Print("v2.2.0: Shaman v2.0 (ShamanForever parity: Totem Sets, Range, Windfury alerts, Purge, Flame Shock, MW, Tremor, Reagents) + 16001 accuracy backports (per-icon CDM, auraInstanceID, parry haste, UNIT_COMBAT miss detection)!")
+            HUD:Print("v2.3.0: Mage v2.0 (Max Mage Suite Forever parity: Mana thresholds + Escape Reserve, Arcane/Fire/Frost priority & Forever procs, Hardcore survival escape banner, Multi-Mage Polymorph Panel & Frost Nova CC bars, clickable OOC Group Buffs panel, Reagents/Raid Bag check, dual Frost-Fire living artwork, Run Report)!")
         elseif cmd == "bars" or cmd == "hp" then
             JimJimHUDDB.showResourceArcs = not JimJimHUDDB.showResourceArcs
             HUD:ApplyLayout()

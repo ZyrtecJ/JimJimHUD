@@ -62,6 +62,19 @@ local function NewMetrics()
         shocksUsed = 0,
         totemsDropped = 0,
         riptideUsed = 0,
+        armorUp = 0,
+        intUp = 0,
+        polyCast = 0,
+        novaCast = 0,
+        decurseUsed = 0,
+        hotStreakProcs = 0,
+        fofProcs = 0,
+        clearcastProcs = 0,
+        missileBarrageProcs = 0,
+        evocationUsed = 0,
+        manaGemUsed = 0,
+        scorchUp = 0,
+        wintersChillUp = 0,
     }
 end
 
@@ -246,6 +259,11 @@ function RR:ShowDemoReport()
             shieldBlockCasts = 31, shieldBlockUp = 7 * 60 + 20,
             sealUp = 15 * 60 + 20, holyShieldCasts = 28, holyShieldUp = 9 * 60,
             uwSwaps = 19, howUsed = 11, vigilProcs = 14, infusionProcs = 16,
+            armorUp = 16 * 60, intUp = 16 * 60,
+            polyCast = 8, novaCast = 11, decurseUsed = 5,
+            hotStreakProcs = 14, fofProcs = 17, clearcastProcs = 21, missileBarrageProcs = 12,
+            evocationUsed = 3, manaGemUsed = 4,
+            scorchUp = 13 * 60 + 40, wintersChillUp = 14 * 60 + 10,
         },
     }
     self:ShowReport(demo)
