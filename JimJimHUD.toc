@@ -1,0 +1,22 @@
+## Interface: 16001
+## AllowLoadGameType: camelot
+## Title: |cfff48cbaJimJim|r|cffffd24cHUD|r
+## Notes: Modular, spec-aware curved class HUDs with interactive buttons for World of Warcraft: Forever.
+## Author: JimJim
+## Version: @project-version@
+## X-Website: https://github.com/ZyrtecJ/JimJimHUD
+## Category: Combat
+## X-Category: Interface Enhancements
+## X-Flavor: Forever
+## IconTexture: Interface\Icons\Spell_Holy_AuraOfLight
+## SavedVariables: JimJimHUDDB
+## SavedVariablesPerCharacter: JimJimHUDCharDB
+
+Core\Compat.lua
+Core\SpecDetector.lua
+Core\ArcEngine.lua
+Core\SecureButtons.lua
+Core\ResourceArcs.lua
+Core\Core.lua
+Core\Options.lua
+Classes\Paladin.lua

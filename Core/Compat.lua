@@ -1,0 +1,595 @@
+-- JimJimHUD: WoW Forever (Interface 16001) Safe Compatibility & Spellbook Layer
+local ADDON_NAME, HUD = ...
+
+HUD.Compat = {}
+local C = HUD.Compat
+
+-- Backdrop template helper for modern Mainline / Forever clients
+C.BACKDROP_TEMPLATE = BackdropTemplateMixin and "BackdropTemplate" or nil
+
+-- Secret-value guards (modern 12.0+ / WoW Forever combat restriction safety)
+function C.IsSecret(val)
+    if issecretvalue then
+        local ok, secret = pcall(issecretvalue, val)
+        return ok and secret == true
+    end
+    return false
+end
+
+function C.SafeString(val)
+    if val == nil or C.IsSecret(val) then
+        return nil
+    end
+    local ok, str = pcall(tostring, val)
+    if ok and not C.IsSecret(str) then
+        return str
+    end
+    return nil
+end
+
+function C.SafeNumber(val)
+    if val == nil or C.IsSecret(val) then
+        return nil
+    end
+    local ok, num = pcall(tonumber, val)
+    if ok and type(num) == "number" and not C.IsSecret(num) then
+        return num
+    end
+    return nil
+end
+
+function C.SafeBool(val)
+    if val == nil or C.IsSecret(val) then
+        return nil
+    end
+    return val and true or false
+end
+
+-- Safe GetSpellName / GetSpellTexture wrappers
+function C.GetSpellName(spellID)
+    if not spellID or C.IsSecret(spellID) then return nil end
+    if C_Spell and C_Spell.GetSpellName then
+        local ok, name = pcall(C_Spell.GetSpellName, spellID)
+        if ok then
+            local s = C.SafeString(name)
+            if s and s ~= "" then return s end
+        end
+    end
+    if C_Spell and C_Spell.GetSpellInfo then
+        local ok, info = pcall(C_Spell.GetSpellInfo, spellID)
+        if ok and info and info.name then
+            local s = C.SafeString(info.name)
+            if s and s ~= "" then return s end
+        end
+    end
+    if GetSpellInfo then
+        local ok, name = pcall(GetSpellInfo, spellID)
+        if ok then
+            local s = C.SafeString(name)
+            if s and s ~= "" then return s end
+        end
+    end
+    return nil
+end
+
+function C.GetSpellTexture(spellIDOrName)
+    if not spellIDOrName or C.IsSecret(spellIDOrName) then return nil end
+    if C_Spell and C_Spell.GetSpellTexture then
+        local ok, tex = pcall(C_Spell.GetSpellTexture, spellIDOrName)
+        if ok and tex and not C.IsSecret(tex) then return tex end
+    end
+    if C_Spell and C_Spell.GetSpellInfo then
+        local ok, info = pcall(C_Spell.GetSpellInfo, spellIDOrName)
+        if ok and info and info.iconID and not C.IsSecret(info.iconID) then
+            return info.iconID
+        end
+    end
+    if GetSpellTexture then
+        local ok, tex = pcall(GetSpellTexture, spellIDOrName)
+        if ok and tex and not C.IsSecret(tex) then return tex end
+    end
+    if GetSpellInfo then
+        local ok, _, _, icon = pcall(GetSpellInfo, spellIDOrName)
+        if ok and icon and not C.IsSecret(icon) then return icon end
+    end
+    return nil
+end
+
+function C.IsSpellIDKnown(spellID)
+    if not spellID or C.IsSecret(spellID) then return false end
+    if C_SpellBook and C_SpellBook.IsSpellKnown then
+        local ok, known = pcall(C_SpellBook.IsSpellKnown, spellID)
+        if ok and known and not C.IsSecret(known) then return true end
+    end
+    if IsPlayerSpell then
+        local ok, known = pcall(IsPlayerSpell, spellID)
+        if ok and known and not C.IsSecret(known) then return true end
+    end
+    if IsSpellKnown then
+        local ok, known = pcall(IsSpellKnown, spellID)
+        if ok and known and not C.IsSecret(known) then return true end
+    end
+    return false
+end
+
+-- Extract numeric rank from rank text like "Rank 5"
+local function ParseRankNumber(rankStr)
+    local s = C.SafeString(rankStr)
+    if not s or s == "" then return 0 end
+    local num = s:match("(%d+)")
+    return num and tonumber(num) or 0
+end
+
+-- Dynamic Spellbook & Talent caches (keyed by exact spell name for WoW Forever rank/ID immunity)
+C.knownByName = {}
+C.knownByID = {}
+C.talentsByName = {}
+
+local function RecordSpell(name, spellID, icon, rankNum, isPassive)
+    name = C.SafeString(name)
+    if not name or name == "" then return end
+    spellID = C.SafeNumber(spellID)
+    rankNum = C.SafeNumber(rankNum) or 0
+    local existing = C.knownByName[name]
+    if (not existing) or (rankNum > (existing.rank or 0)) or (rankNum == (existing.rank or 0) and (spellID or 0) > (existing.spellID or 0)) then
+        C.knownByName[name] = {
+            name = name,
+            spellID = spellID or (existing and existing.spellID),
+            icon = (icon and not C.IsSecret(icon)) and icon or (existing and existing.icon) or C.GetSpellTexture(spellID or name),
+            rank = rankNum,
+            isPassive = isPassive and true or false,
+        }
+    end
+    if spellID then
+        C.knownByID[spellID] = name
+    end
+end
+
+function C.ScanPlayerSpellbook()
+    wipe(C.knownByName)
+    wipe(C.knownByID)
+
+    local bank = (Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player) or 0
+    local spellTypeSpell = (Enum and Enum.SpellBookItemType and Enum.SpellBookItemType.Spell) or 1
+    local scannedModern = false
+
+    -- 1) Modern C_SpellBook API (WoW Forever / Mainline 16001)
+    if C_SpellBook and C_SpellBook.GetNumSpellBookSkillLines and C_SpellBook.GetSpellBookSkillLineInfo and C_SpellBook.GetSpellBookItemInfo then
+        local okNum, numLines = pcall(C_SpellBook.GetNumSpellBookSkillLines)
+        if okNum and type(numLines) == "number" and numLines > 0 then
+            scannedModern = true
+            for lineIdx = 1, numLines do
+                local okLine, lineInfo = pcall(C_SpellBook.GetSpellBookSkillLineInfo, lineIdx)
+                if okLine and lineInfo and lineInfo.itemIndexOffset and lineInfo.numSpellBookItems then
+                    local offset = lineInfo.itemIndexOffset
+                    local count = lineInfo.numSpellBookItems
+                    -- Skip off-spec lines if present
+                    local isOffSpec = lineInfo.offSpecID and lineInfo.offSpecID ~= 0
+                    if not isOffSpec then
+                        for i = 1, count do
+                            local slot = offset + i
+                            local okItem, item = pcall(C_SpellBook.GetSpellBookItemInfo, slot, bank)
+                            if okItem and item and not item.isOffSpec then
+                                local itype = item.itemType
+                                if itype == spellTypeSpell or itype == "SPELL" or itype == nil then
+                                    local name = C.SafeString(item.name)
+                                    local subName = C.SafeString(item.subName)
+                                    local sid = C.SafeNumber(item.spellID or item.actionID)
+                                    local icon = (item.iconID and not C.IsSecret(item.iconID)) and item.iconID or nil
+                                    local isPassive = item.isPassive and true or false
+                                    if name and sid then
+                                        RecordSpell(name, sid, icon, ParseRankNumber(subName), isPassive)
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    -- 2) Classic legacy SpellBook fallback
+    if (not scannedModern) and GetNumSpellTabs and GetSpellTabInfo and GetSpellBookItemName then
+        local bookType = BOOKTYPE_SPELL or "spell"
+        local numTabs = GetNumSpellTabs() or 0
+        for tab = 1, numTabs do
+            local _, _, offset, numSpells = GetSpellTabInfo(tab)
+            if offset and numSpells then
+                for i = 1, numSpells do
+                    local slot = offset + i
+                    local okN, name, subName = pcall(GetSpellBookItemName, slot, bookType)
+                    if okN and name then
+                        local sid
+                        if GetSpellBookItemInfo then
+                            local _, id = GetSpellBookItemInfo(slot, bookType)
+                            sid = C.SafeNumber(id)
+                        end
+                        local icon = GetSpellBookItemTexture and GetSpellBookItemTexture(slot, bookType) or nil
+                        local isPassive = IsPassiveSpell and IsPassiveSpell(slot, bookType) or false
+                        RecordSpell(name, sid, icon, ParseRankNumber(subName), isPassive)
+                    end
+                end
+            end
+        end
+    end
+
+    return C.knownByName
+end
+
+function C.ScanPlayerTalents()
+    wipe(C.talentsByName)
+    local scannedModern = false
+
+    -- 1) Modern C_Traits API (WoW Forever runs on Mainline UI engine)
+    if C_Traits and C_Traits.GetConfigInfo and C_Traits.GetTreeNodes and C_Traits.GetNodeInfo then
+        local configID = C_ClassTalents and C_ClassTalents.GetActiveConfigID and C_ClassTalents.GetActiveConfigID()
+        if (not configID) and C_Traits.GetConfigsByType and Enum and Enum.TraitConfigType and Enum.TraitConfigType.Combat then
+            local okCfg, configs = pcall(C_Traits.GetConfigsByType, Enum.TraitConfigType.Combat)
+            if okCfg and configs then
+                configID = configs[1]
+            end
+        end
+        if configID then
+            local okInfo, configInfo = pcall(C_Traits.GetConfigInfo, configID)
+            local treeIDs = okInfo and configInfo and configInfo.treeIDs
+            if treeIDs and #treeIDs > 0 then
+                scannedModern = true
+                for _, treeID in ipairs(treeIDs) do
+                    local okNodes, treeNodes = pcall(C_Traits.GetTreeNodes, treeID)
+                    if okNodes and treeNodes then
+                        for _, nodeID in ipairs(treeNodes) do
+                            local okN, nodeInfo = pcall(C_Traits.GetNodeInfo, configID, nodeID)
+                            if okN and nodeInfo then
+                                local rank = C.SafeNumber(nodeInfo.ranksPurchased or nodeInfo.currentRank or nodeInfo.activeRank) or 0
+                                if rank > 0 then
+                                    local entryID = nodeInfo.activeEntry and nodeInfo.activeEntry.entryID
+                                    if (not entryID) and nodeInfo.entryIDs and nodeInfo.entryIDs[1] then
+                                        entryID = nodeInfo.entryIDs[1]
+                                    end
+                                    if entryID and C_Traits.GetEntryInfo and C_Traits.GetDefinitionInfo then
+                                        local okE, entryInfo = pcall(C_Traits.GetEntryInfo, configID, entryID)
+                                        if okE and entryInfo and entryInfo.definitionID then
+                                            local okD, defInfo = pcall(C_Traits.GetDefinitionInfo, entryInfo.definitionID)
+                                            if okD and defInfo then
+                                                local tName = C.SafeString(defInfo.overrideName)
+                                                if (not tName or tName == "") and defInfo.spellID then
+                                                    tName = C.GetSpellName(defInfo.spellID)
+                                                end
+                                                if tName and tName ~= "" then
+                                                    local prev = C.talentsByName[tName] or 0
+                                                    if rank > prev then
+                                                        C.talentsByName[tName] = rank
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    -- 2) Legacy Classic Talent API fallback
+    if (not scannedModern) and GetNumTalentTabs and GetNumTalents and GetTalentInfo then
+        local numTabs = GetNumTalentTabs() or 0
+        for tab = 1, numTabs do
+            local numTalents = GetNumTalents(tab) or 0
+            for idx = 1, numTalents do
+                local okT, name, _, _, _, curRank = pcall(GetTalentInfo, tab, idx)
+                name = okT and C.SafeString(name) or nil
+                curRank = okT and C.SafeNumber(curRank) or 0
+                if name and curRank and curRank > 0 then
+                    C.talentsByName[name] = curRank
+                end
+            end
+        end
+    end
+
+    return C.talentsByName
+end
+
+-- Returns spellbook entry { name, spellID, icon, rank, isPassive } if known, else nil
+function C.IsSpellKnownByName(name)
+    if not name or name == "" then return nil end
+    local entry = C.knownByName[name]
+    if entry then return entry end
+
+    -- Fallback: ask C_Spell directly (handles newly learned spells before rescan or unranked spells)
+    if C_Spell and C_Spell.GetSpellInfo then
+        local ok, info = pcall(C_Spell.GetSpellInfo, name)
+        if ok and info and info.spellID and not C.IsSecret(info.spellID) then
+            if C.IsSpellIDKnown(info.spellID) then
+                local created = {
+                    name = C.SafeString(info.name) or name,
+                    spellID = C.SafeNumber(info.spellID),
+                    icon = (info.iconID and not C.IsSecret(info.iconID)) and info.iconID or nil,
+                    rank = 0,
+                    isPassive = false,
+                }
+                C.knownByName[name] = created
+                return created
+            end
+        end
+    end
+    return nil
+end
+
+function C.FindKnownSpellContaining(substring)
+    if not substring or substring == "" then return nil end
+    local lowerSub = substring:lower()
+    for name, entry in pairs(C.knownByName) do
+        if name:lower():find(lowerSub, 1, true) then
+            return entry
+        end
+    end
+    return nil
+end
+
+function C.GetTalentRank(name)
+    if not name or name == "" then return 0 end
+    local r = C.talentsByName[name]
+    if r and r > 0 then return r end
+    -- Some WoW Forever talents also register as passive spells in the spellbook
+    if C.knownByName[name] then
+        return 1
+    end
+    return 0
+end
+
+function C.HasTalentByName(name)
+    return C.GetTalentRank(name) > 0
+end
+
+-- Resolve a spell name or ID to its live spellID
+function C.ResolveSpellID(spellIDOrName)
+    if type(spellIDOrName) == "number" then
+        return spellIDOrName
+    elseif type(spellIDOrName) == "string" then
+        local entry = C.knownByName[spellIDOrName]
+        if entry and entry.spellID then
+            return entry.spellID
+        end
+        if C_Spell and C_Spell.GetSpellInfo then
+            local ok, info = pcall(C_Spell.GetSpellInfo, spellIDOrName)
+            if ok and info and info.spellID and not C.IsSecret(info.spellID) then
+                return info.spellID
+            end
+        end
+    end
+    return nil
+end
+
+-- Combat-safe cooldown display helper.
+-- Returns: onCD (bool or nil if secret), remaining (number or nil), duration (number or nil)
+function C.ApplySpellCooldown(cooldownFrame, textFS, spellIDOrName)
+    if not spellIDOrName then
+        if cooldownFrame then cooldownFrame:Clear() end
+        if textFS then textFS:SetText("") end
+        return false, 0, 0
+    end
+
+    local spellID = C.ResolveSpellID(spellIDOrName)
+    local target = spellID or spellIDOrName
+
+    -- Prefer duration-object conduit when available (secret-safe in combat!)
+    local usedDurationObj = false
+    if cooldownFrame and cooldownFrame.SetCooldownFromDurationObject and C_Spell and C_Spell.GetSpellCooldownDuration then
+        local okObj, durObj = pcall(C_Spell.GetSpellCooldownDuration, target)
+        if okObj and durObj then
+            local okSet = pcall(cooldownFrame.SetCooldownFromDurationObject, cooldownFrame, durObj)
+            if okSet then
+                usedDurationObj = true
+            end
+        end
+    end
+
+    local start, duration, enabled
+    if C_Spell and C_Spell.GetSpellCooldown then
+        local ok, info = pcall(C_Spell.GetSpellCooldown, target)
+        if ok and info then
+            start = info.startTime
+            duration = info.duration
+            enabled = info.isEnabled
+        end
+    elseif GetSpellCooldown then
+        local ok, s, d, e = pcall(GetSpellCooldown, target)
+        if ok then
+            start, duration, enabled = s, d, e
+        end
+    end
+
+    if C.IsSecret(start) or C.IsSecret(duration) then
+        -- Leave native cooldown swipe from duration object alone; don't run math on secret numbers
+        if textFS then textFS:SetText("") end
+        return nil, nil, nil
+    end
+
+    start = C.SafeNumber(start) or 0
+    duration = C.SafeNumber(duration) or 0
+    local isEnabled = (enabled == nil) or (enabled == true) or (enabled == 1)
+
+    if not usedDurationObj and cooldownFrame then
+        if isEnabled and start > 0 and duration > 0 then
+            cooldownFrame:SetCooldown(start, duration)
+        else
+            cooldownFrame:Clear()
+        end
+    end
+
+    if isEnabled and start > 0 and duration > 1.5 then
+        local rem = (start + duration) - GetTime()
+        if rem > 0 then
+            if textFS then
+                if rem >= 60 then
+                    textFS:SetText(string.format("%dm", math.ceil(rem / 60)))
+                elseif rem >= 10 then
+                    textFS:SetText(string.format("%d", math.ceil(rem)))
+                else
+                    textFS:SetText(string.format("%.1f", rem))
+                end
+            end
+            return true, rem, duration
+        end
+    end
+
+    if textFS then textFS:SetText("") end
+    return false, 0, duration
+end
+
+-- Returns (isUsable, notEnoughMana); safe if combat returns secret values
+function C.IsSpellUsable(spellIDOrName)
+    if not spellIDOrName then return false, false end
+    local target = C.ResolveSpellID(spellIDOrName) or spellIDOrName
+    if C_Spell and C_Spell.IsSpellUsable then
+        local ok, usable, oom = pcall(C_Spell.IsSpellUsable, target)
+        if ok then
+            if C.IsSecret(usable) or C.IsSecret(oom) then
+                return true, false
+            end
+            return usable and true or false, oom and true or false
+        end
+    elseif IsUsableSpell then
+        local ok, usable, oom = pcall(IsUsableSpell, target)
+        if ok then
+            if C.IsSecret(usable) or C.IsSecret(oom) then
+                return true, false
+            end
+            return usable and true or false, oom and true or false
+        end
+    end
+    return true, false
+end
+
+-- Safe Aura Scanner (used primarily out of combat to sync exact durations/stacks)
+function C.ScanUnitBuffs(unit)
+    local buffs = {}
+    local hadSecret = false
+    unit = unit or "player"
+
+    if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
+        for i = 1, 60 do
+            local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, unit, i, "HELPFUL")
+            if (not ok) or (not aura) then
+                break
+            end
+            local name = aura.name
+            if C.IsSecret(name) then
+                hadSecret = true
+            else
+                name = C.SafeString(name)
+                if name and name ~= "" then
+                    local dur = C.SafeNumber(aura.duration)
+                    local exp = C.SafeNumber(aura.expirationTime)
+                    local stacks = C.SafeNumber(aura.applications or aura.charges) or 0
+                    local sid = C.SafeNumber(aura.spellId)
+                    local icon = (not C.IsSecret(aura.icon)) and aura.icon or nil
+                    if C.IsSecret(aura.duration) or C.IsSecret(aura.expirationTime) then
+                        hadSecret = true
+                    end
+                    buffs[name] = {
+                        name = name,
+                        spellID = sid,
+                        icon = icon,
+                        duration = dur,
+                        expirationTime = exp,
+                        stacks = stacks,
+                    }
+                end
+            end
+        end
+    elseif UnitBuff then
+        for i = 1, 60 do
+            local ok, name, icon, count, _, duration, expirationTime, _, _, _, spellId = pcall(UnitBuff, unit, i)
+            if (not ok) or (not name) then
+                break
+            end
+            if C.IsSecret(name) then
+                hadSecret = true
+            else
+                name = C.SafeString(name)
+                if name and name ~= "" then
+                    buffs[name] = {
+                        name = name,
+                        spellID = C.SafeNumber(spellId),
+                        icon = (not C.IsSecret(icon)) and icon or nil,
+                        duration = C.SafeNumber(duration),
+                        expirationTime = C.SafeNumber(expirationTime),
+                        stacks = C.SafeNumber(count) or 0,
+                    }
+                end
+            end
+        end
+    end
+
+    return buffs, hadSecret
+end
+
+-- Active Aura / Stance bar reader (works cleanly in combat for Paladin Auras!)
+function C.GetActiveStanceAura()
+    if not GetNumShapeshiftForms or not GetShapeshiftFormInfo then
+        return nil
+    end
+    local okN, num = pcall(GetNumShapeshiftForms)
+    num = okN and C.SafeNumber(num) or 0
+    for i = 1, num do
+        local ok, icon, active, castable, spellID = pcall(GetShapeshiftFormInfo, i)
+        if ok and active and not C.IsSecret(active) then
+            local sid = C.SafeNumber(spellID)
+            local name = sid and C.GetSpellName(sid) or nil
+            if (not name) and sid then
+                name = C.knownByID[sid]
+            end
+            return {
+                index = i,
+                name = name,
+                icon = (not C.IsSecret(icon)) and icon or (sid and C.GetSpellTexture(sid)) or nil,
+                spellID = sid,
+                castable = C.SafeBool(castable),
+            }
+        end
+    end
+    return nil
+end
+
+function C.PlayAlertSound(soundKitID)
+    if not (JimJimHUDDB and JimJimHUDDB.soundEnabled) then return end
+    if PlaySound then
+        local kit = soundKitID or (SOUNDKIT and SOUNDKIT.RAID_WARNING) or 8959
+        pcall(PlaySound, kit, "Master")
+    end
+end
+
+-- Blizzard-styled backdrop matching JimJim & Venomcraft
+function C.ApplyBlizzardBackdrop(frame, bgAlpha, borderColor, useDialogBorder)
+    if not frame or not frame.SetBackdrop then return end
+    if useDialogBorder then
+        frame:SetBackdrop({
+            bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
+            edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
+            tile = true,
+            tileSize = 32,
+            edgeSize = 24,
+            insets = { left = 6, right = 6, top = 6, bottom = 6 },
+        })
+    else
+        frame:SetBackdrop({
+            bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
+            edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+            tile = true,
+            tileSize = 16,
+            edgeSize = 14,
+            insets = { left = 3, right = 3, top = 3, bottom = 3 },
+        })
+    end
+    frame:SetBackdropColor(0.06, 0.06, 0.08, bgAlpha or 0.92)
+    if borderColor then
+        frame:SetBackdropBorderColor(borderColor[1], borderColor[2], borderColor[3], borderColor[4] or 1.0)
+    else
+        frame:SetBackdropBorderColor(0.78, 0.68, 0.42, 1.0)
+    end
+end
