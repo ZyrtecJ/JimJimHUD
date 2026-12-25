@@ -89,9 +89,13 @@ local DEFAULT_CLASS_DB = {
 -- =========================================================================
 local state = {
     spec = "Arms",
-    -- Rage tracking
+    -- Rage tracking (supports WoW Forever combat secret values via native StatusBar passthrough!)
     rage = 0,
     maxRage = 100,
+    rawRage = 0,
+    rawMaxRage = 100,
+    rageIsSecret = false,
+    lastReactiveReady = {},
     -- Stance tracking (live in combat via stance bar!)
     activeStance = nil,
     -- Dual-wield / shield check
@@ -283,9 +287,13 @@ end
 local function SyncRage()
     local cur = UnitPower and UnitPower("player", 1) or 0
     local mx = UnitPowerMax and UnitPowerMax("player", 1) or 100
+    state.rawRage = cur
+    state.rawMaxRage = mx
     if C.IsSecret(cur) or C.IsSecret(mx) then
+        state.rageIsSecret = true
         return
     end
+    state.rageIsSecret = false
     state.rage = C.SafeNumber(cur) or 0
     state.maxRage = math.max(1, C.SafeNumber(mx) or 100)
 end
@@ -474,6 +482,8 @@ function W:Init(anchor)
     })
     -- Up to 3 inner gem sockets (Fury: 3 Flurry gems, Prot: 1-2 Shield Block gems)
     self.rageArc:CreatePipArc(3, 29, 18)
+    -- Enable C++ native masked curved StatusBar for secret-safe live Rage in combat!
+    self.rageArc:EnableNativeStatusBar()
 
     -- 2. Right Primary Curved Arc: Server-Authoritative PLAYER_SWING + Cast/Channel Bar
     self.swingArc = AE:CreateCurvedArc(self.root, {
@@ -559,6 +569,7 @@ function W:Init(anchor)
     -- 5. Event Frame (zero forbidden events; unit-scoped where applicable)
     local ev = CreateFrame("Frame")
     ev:RegisterUnitEvent("UNIT_POWER_UPDATE", "player")
+    pcall(ev.RegisterUnitEvent, ev, "UNIT_POWER_FREQUENT", "player")
     ev:RegisterUnitEvent("UNIT_MAXPOWER", "player")
     ev:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
     ev:RegisterUnitEvent("UNIT_SPELLCAST_START", "player")
@@ -578,7 +589,7 @@ function W:Init(anchor)
     ev:RegisterEvent("PLAYER_SWING")
 
     ev:SetScript("OnEvent", function(_, event, arg1, arg2, arg3)
-        if event == "UNIT_POWER_UPDATE" or event == "UNIT_MAXPOWER" then
+        if event == "UNIT_POWER_UPDATE" or event == "UNIT_POWER_FREQUENT" or event == "UNIT_MAXPOWER" then
             if arg1 == "player" then SyncRage() end
         elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
             if arg1 == "player" and arg3 then
@@ -987,28 +998,52 @@ function W:OnUpdate(elapsed)
 
     local alertKey, alertText, ar, ag, ab, alertSound
     local rageThreshold = db.rageDumpThreshold or 60
-    local ragePct = math.min(1, math.max(0, state.rage / state.maxRage))
+    -- Refresh Rage every frame so combat secret values stay fluid
+    SyncRage()
+    local ragePct = state.rageIsSecret and 0.65 or math.min(1, math.max(0, state.rage / state.maxRage))
+    local highRageSignal = false
 
-    -- 1. Left Arc: Live Rage Gauge
+    -- 1. Left Arc: Live Rage Gauge (uses native C++ masked StatusBar when secret in combat!)
     if db.showRageArc then
-        self.rageArc:SetValue(ragePct)
-        if state.rage >= rageThreshold then
-            self.rageArc:SetColor(THEME.molten[1], THEME.molten[2], THEME.molten[3], THEME.forge[1], THEME.forge[2], THEME.forge[3])
-            self.rageArc:SetPulse(HUD.inCombat, THEME.forge[1], THEME.forge[2], THEME.forge[3], 0.78)
-            self.rageArc.valueText:SetText(string.format("%d", state.rage))
-            self.rageArc.labelText:SetText(HUD.inCombat and "DUMP!" or "")
-            if HUD.inCombat and db.alertHighRage and not alertKey then
-                alertKey, alertText, ar, ag, ab = "high_rage", string.format("HIGH RAGE (%d) — DUMP!", state.rage), 1.0, 0.56, 0.14
+        if state.rageIsSecret then
+            -- Combat-safe proxy: light up simmering red glow if any Rage spender is usable right now
+            for _, sName in ipairs({ "Mortal Strike", "Bloodthirst", "Shield Slam", "Whirlwind", "Cleave", "Heroic Strike" }) do
+                if C.IsSpellKnownByName(sName) and C.IsSpellUsable(sName) then
+                    highRageSignal = true
+                    break
+                end
             end
-        elseif state.rage > 0 then
-            self.rageArc:SetColor(THEME.crimson[1], THEME.crimson[2], THEME.crimson[3], THEME.molten[1], THEME.molten[2], THEME.molten[3])
-            self.rageArc:SetPulse(false)
-            self.rageArc.valueText:SetText(string.format("%d", state.rage))
+            local rr, rg, rb = THEME.bloodHot[1], THEME.bloodHot[2], THEME.bloodHot[3]
+            if highRageSignal and HUD.inCombat then
+                rr, rg, rb = THEME.molten[1], THEME.molten[2], THEME.molten[3]
+            end
+            self.rageArc:SetNativeSecretValue(state.rawRage, state.rawMaxRage, rr, rg, rb)
+            self.rageArc:SetPulse(HUD.inCombat and highRageSignal, THEME.bloodHot[1], THEME.bloodHot[2], THEME.bloodHot[3], 0.85)
+            local okFmt = pcall(self.rageArc.valueText.SetFormattedText, self.rageArc.valueText, "%d", state.rawRage)
+            if not okFmt then pcall(self.rageArc.valueText.SetText, self.rageArc.valueText, state.rawRage) end
             self.rageArc.labelText:SetText("RAGE")
         else
-            self.rageArc:SetPulse(false)
-            self.rageArc.valueText:SetText("")
-            self.rageArc.labelText:SetText("")
+            self.rageArc:SetNativeMode(false)
+            self.rageArc:SetValue(ragePct)
+            if state.rage >= rageThreshold then
+                highRageSignal = true
+                self.rageArc:SetColor(THEME.molten[1], THEME.molten[2], THEME.molten[3], THEME.forge[1], THEME.forge[2], THEME.forge[3])
+                self.rageArc:SetPulse(HUD.inCombat, THEME.forge[1], THEME.forge[2], THEME.forge[3], 0.85)
+                self.rageArc.valueText:SetText(string.format("%d", state.rage))
+                self.rageArc.labelText:SetText(HUD.inCombat and "DUMP!" or "")
+                if HUD.inCombat and db.alertHighRage and not alertKey then
+                    alertKey, alertText, ar, ag, ab = "high_rage", string.format("HIGH RAGE (%d) — DUMP!", state.rage), 1.0, 0.56, 0.14
+                end
+            elseif state.rage > 0 then
+                self.rageArc:SetColor(THEME.crimson[1], THEME.crimson[2], THEME.crimson[3], THEME.bloodHot[1], THEME.bloodHot[2], THEME.bloodHot[3])
+                self.rageArc:SetPulse(false)
+                self.rageArc.valueText:SetText(string.format("%d", state.rage))
+                self.rageArc.labelText:SetText("RAGE")
+            else
+                self.rageArc:SetPulse(false)
+                self.rageArc.valueText:SetText("")
+                self.rageArc.labelText:SetText("")
+            end
         end
 
         -- Inner pips: Shield Block (Prot) / Flurry (Fury)
@@ -1030,7 +1065,7 @@ function W:OnUpdate(elapsed)
             self.dumpBtn:SetRingColor(THEME.forge[1], THEME.forge[2], THEME.forge[3], 1.0)
             self.dumpBtn:SetDesaturated(false, 1.0)
             self.dumpBtn.labelText:SetText("|cffff9024QUEUE|r")
-        elseif cdb.preferredDump and state.rage >= rageThreshold and HUD.inCombat then
+        elseif cdb.preferredDump and highRageSignal and HUD.inCombat then
             self.dumpBtn:SetPulse(true, THEME.molten[1], THEME.molten[2], THEME.molten[3])
             self.dumpBtn:ResetRingColor()
             self.dumpBtn:SetDesaturated(false, 1.0)
@@ -1167,7 +1202,12 @@ function W:OnUpdate(elapsed)
                 local onCD = C.ApplySpellCooldown(btn.cooldown, btn.cdText, rDef.spellID or rDef.name)
                 local usable = C.IsSpellUsable(rDef.spellID or rDef.name)
                 local ready = (usable == true) and (not onCD)
+                local wasReady = state.lastReactiveReady[rDef.name]
+                state.lastReactiveReady[rDef.name] = ready
                 if ready then
+                    if not wasReady and HUD.inCombat then
+                        TriggerWarcryPulse(rDef.color[1], rDef.color[2], rDef.color[3], 0.75)
+                    end
                     btn:SetAlpha(1.0)
                     btn:SetDesaturated(false, 1.0)
                     btn:SetPulse(true, rDef.color[1], rDef.color[2], rDef.color[3])
@@ -1252,19 +1292,20 @@ function W:OnUpdate(elapsed)
             self.roarRight:SetPoint("LEFT", self.root, "CENTER", offset + drift, 0)
             self.roarRight:SetVertexColor(rc[1], rc[2], rc[3])
             self.roarRight:SetAlpha(a)
-        elseif HUD.inCombat and state.rage >= rageThreshold then
+        elseif HUD.inCombat and highRageSignal then
             local w = 0.5 + 0.5 * math.sin(state.roarPhase)
-            local a = (0.22 + 0.42 * w) * rHeat * dAlpha
-            self.roarLeft:SetSize(256 * sc, 512 * sc)
+            local breath = 1.0 + 0.05 * w
+            local a = (0.38 + 0.44 * w) * dAlpha
+            self.roarLeft:SetSize(256 * sc * breath, 512 * sc * breath)
             self.roarLeft:ClearAllPoints()
             self.roarLeft:SetPoint("RIGHT", self.root, "CENTER", -offset, 0)
-            self.roarLeft:SetVertexColor(1.0, 0.22, 0.12)
+            self.roarLeft:SetVertexColor(1.0, 0.16, 0.08)
             self.roarLeft:SetAlpha(a)
 
-            self.roarRight:SetSize(256 * sc, 512 * sc)
+            self.roarRight:SetSize(256 * sc * breath, 512 * sc * breath)
             self.roarRight:ClearAllPoints()
             self.roarRight:SetPoint("LEFT", self.root, "CENTER", offset, 0)
-            self.roarRight:SetVertexColor(1.0, 0.22, 0.12)
+            self.roarRight:SetVertexColor(1.0, 0.16, 0.08)
             self.roarRight:SetAlpha(a)
         else
             self.roarLeft:SetAlpha(0)
@@ -1288,6 +1329,7 @@ function W:UpdateTestMode(t, elapsed)
     local overDump = demoRage >= (db.rageDumpThreshold or 60)
 
     if db.showRageArc then
+        self.rageArc:SetNativeMode(false)
         self.rageArc:SetValue(demoRage / 100)
         if overDump then
             self.rageArc:SetColor(THEME.molten[1], THEME.molten[2], THEME.molten[3], THEME.forge[1], THEME.forge[2], THEME.forge[3])
@@ -1476,8 +1518,8 @@ function W:RefreshOptions()
 end
 
 function W:PrintDebug()
-    HUD:Print(string.format("Warrior: Spec=%s Rage=%d/%d Stance=%s DW=%s Shield=%s Stances=%d Reactives=%d CDs=%d Queued=%s",
-        tostring(state.spec), state.rage, state.maxRage,
+    HUD:Print(string.format("Warrior: Spec=%s Rage=%d/%d (Secret=%s) Stance=%s DW=%s Shield=%s Stances=%d Reactives=%d CDs=%d Queued=%s",
+        tostring(state.spec), state.rage, state.maxRage, tostring(state.rageIsSecret),
         tostring(state.activeStance and state.activeStance.name),
         tostring(state.hasOffhandWeapon), tostring(state.hasShield),
         #state.knownStances, #state.knownReactives, #state.cdSpells,

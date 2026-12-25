@@ -36,6 +36,7 @@ function RA:Init(anchor)
         trimColor = { 0.52, 0.56, 0.58, 0.42 },
         showSpark = true,
     })
+    self.healthArc:EnableNativeStatusBar()
 
     -- Right outer arc: Power (Mana / Rage / Energy)
     self.powerArc = AE:CreateCurvedArc(self.container, {
@@ -52,6 +53,7 @@ function RA:Init(anchor)
         trimColor = { 0.52, 0.56, 0.58, 0.42 },
         showSpark = true,
     })
+    self.powerArc:EnableNativeStatusBar()
 
     self.lastHPPct = 1.0
     self.lastPowerPct = 1.0
@@ -110,10 +112,12 @@ function RA:UpdateTestMode(t)
     elseif hp < 0.65 then
         hr, hg, hb = 0.95, 0.74, 0.20
     end
+    self.healthArc:SetNativeMode(false)
     self.healthArc:SetColor(hr, hg, hb)
     self.healthArc:SetValue(hp)
     self.healthArc.valueText:SetText(string.format("%d%%", math.floor(hp * 100 + 0.5)))
 
+    self.powerArc:SetNativeMode(false)
     self.powerArc:SetColor(0.24, 0.56, 1.00)
     self.powerArc:SetValue(mp)
     self.powerArc.valueText:SetText(string.format("%d%%", math.floor(mp * 100 + 0.5)))
@@ -123,15 +127,20 @@ function RA:Refresh()
     if not self.container or not self.container:IsShown() then return end
     if HUD.testMode then return end
 
-    -- Health (secret-value safe)
+    -- Health (secret-value safe via native masked StatusBar passthrough!)
     local curHP = UnitHealth and UnitHealth("player") or 0
     local maxHP = UnitHealthMax and UnitHealthMax("player") or 1
     if C.IsSecret(curHP) or C.IsSecret(maxHP) then
         self.secretHP = true
-        self.healthArc:SetValue(self.lastHPPct)
-        self.healthArc.valueText:SetText("")
+        self.healthArc:SetNativeSecretValue(curHP, maxHP, 0.22, 0.84, 0.38)
+        self.healthArc:SetPulse(false)
+        if JimJimHUDDB and JimJimHUDDB.showResourceText ~= false then
+            local ok = pcall(self.healthArc.valueText.SetFormattedText, self.healthArc.valueText, "%d", curHP)
+            if not ok then pcall(self.healthArc.valueText.SetText, self.healthArc.valueText, curHP) end
+        end
     else
         self.secretHP = false
+        self.healthArc:SetNativeMode(false)
         curHP = C.SafeNumber(curHP) or 0
         maxHP = C.SafeNumber(maxHP) or 1
         local hp = (maxHP > 0) and (curHP / maxHP) or 0
@@ -153,20 +162,24 @@ function RA:Refresh()
         end
     end
 
-    -- Power (secret-value safe)
+    -- Power (secret-value safe via native masked StatusBar passthrough!)
     local pType = UnitPowerType and UnitPowerType("player") or 0
     if C.IsSecret(pType) then pType = 0 end
     local pc = POWER_COLORS[pType] or POWER_COLORS[0]
-    self.powerArc:SetColor(pc[1], pc[2], pc[3])
 
     local curP = UnitPower and UnitPower("player", pType) or 0
     local maxP = UnitPowerMax and UnitPowerMax("player", pType) or 1
     if C.IsSecret(curP) or C.IsSecret(maxP) then
         self.secretPower = true
-        self.powerArc:SetValue(self.lastPowerPct)
-        self.powerArc.valueText:SetText("")
+        self.powerArc:SetNativeSecretValue(curP, maxP, pc[1], pc[2], pc[3])
+        if JimJimHUDDB and JimJimHUDDB.showResourceText ~= false then
+            local ok = pcall(self.powerArc.valueText.SetFormattedText, self.powerArc.valueText, "%d", curP)
+            if not ok then pcall(self.powerArc.valueText.SetText, self.powerArc.valueText, curP) end
+        end
     else
         self.secretPower = false
+        self.powerArc:SetNativeMode(false)
+        self.powerArc:SetColor(pc[1], pc[2], pc[3])
         curP = C.SafeNumber(curP) or 0
         maxP = C.SafeNumber(maxP) or 1
         local pct = (maxP > 0) and (curP / maxP) or 0

@@ -245,8 +245,95 @@ function AE:CreateCurvedArc(parent, config)
             self:LayoutPips()
         end
 
+        -- Reposition secret-safe native masked StatusBar if enabled
+        if self.nativeBar then
+            self:LayoutNativeBar()
+        end
+
         -- Reapply current fill so spark tracks new geometry
-        self:SetValue(self.value)
+        if not (self.nativeBar and self.nativeBar:IsShown()) then
+            self:SetValue(self.value)
+        end
+    end
+
+    -- Enable a C++ native vertical StatusBar clipped with an exact curved arc MaskTexture.
+    -- Allows UnitPower / UnitHealth secret values in WoW Forever combat to render smoothly
+    -- with ZERO Lua arithmetic or comparisons on protected numbers!
+    function arc:EnableNativeStatusBar()
+        if self.nativeBar then return self.nativeBar end
+        local bar = CreateFrame("StatusBar", nil, self)
+        bar:SetOrientation("VERTICAL")
+        bar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+        bar:SetMinMaxValues(0, 100)
+        bar:SetValue(0)
+        bar:SetFrameLevel(self:GetFrameLevel() or 2)
+        bar:Hide()
+
+        local tex = bar:GetStatusBarTexture()
+        local mask
+        if bar.CreateMaskTexture and tex then
+            local okM, m = pcall(bar.CreateMaskTexture, bar)
+            if okM and m then
+                m:SetTexture(HUD.MEDIA_PATH .. (self.side == "LEFT" and "ArcFillMaskLeft" or "ArcFillMaskRight"), "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+                pcall(tex.AddMaskTexture, tex, m)
+                mask = m
+            end
+        end
+
+        self.nativeBar = bar
+        self.nativeMask = mask
+        self:LayoutNativeBar()
+        return bar
+    end
+
+    function arc:LayoutNativeBar()
+        if not self.nativeBar then return end
+        local sc = self.radius / 155.0
+        local offset = 105 * sc
+        local spanH = 2 * self.radius * math.sin(math.rad(math.abs(self.topDeg - self.botDeg) * 0.5))
+        self.nativeBar:SetSize(256 * sc, spanH)
+        self.nativeBar:ClearAllPoints()
+        if self.side == "LEFT" then
+            self.nativeBar:SetPoint("RIGHT", self, "CENTER", -offset, 0)
+        else
+            self.nativeBar:SetPoint("LEFT", self, "CENTER", offset, 0)
+        end
+        if self.nativeMask then
+            self.nativeMask:SetSize(256 * sc, 512 * sc)
+            self.nativeMask:ClearAllPoints()
+            if self.side == "LEFT" then
+                self.nativeMask:SetPoint("RIGHT", self, "CENTER", -offset, 0)
+            else
+                self.nativeMask:SetPoint("LEFT", self, "CENTER", offset, 0)
+            end
+        end
+    end
+
+    function arc:SetNativeMode(enabled)
+        if not self.nativeBar then return end
+        if enabled then
+            for i = 1, self.numSegs do
+                self.fillSegs[i]:SetAlpha(0)
+            end
+            if self.spark then self.spark:SetAlpha(0) end
+            self.nativeBar:Show()
+        else
+            self.nativeBar:Hide()
+        end
+    end
+
+    function arc:SetNativeSecretValue(curVal, maxVal, r, g, b)
+        if not self.nativeBar then self:EnableNativeStatusBar() end
+        for i = 1, self.numSegs do
+            self.fillSegs[i]:SetAlpha(0)
+        end
+        if self.spark then self.spark:SetAlpha(0) end
+        self.nativeBar:SetStatusBarColor(r or self.fillColor[1], g or self.fillColor[2], b or self.fillColor[3], 0.96)
+        pcall(self.nativeBar.SetMinMaxValues, self.nativeBar, 0, maxVal)
+        pcall(self.nativeBar.SetValue, self.nativeBar, curVal)
+        self.nativeBar:Show()
+        -- Keep subtle ambient glow behind active secret-driven bar
+        self.value = 0.5
     end
 
     function arc:SetColor(r, g, b, r2, g2, b2)
@@ -282,6 +369,9 @@ function AE:CreateCurvedArc(parent, config)
     end
 
     function arc:SetValue(pct)
+        if self.nativeBar and self.nativeBar:IsShown() then
+            self.nativeBar:Hide()
+        end
         pct = Clamp01(pct)
         self.value = pct
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.2.2 (2026-12-25)
+
+- **Fixed Blank Rage Arc in Combat (Secret-Safe Curved `StatusBar`)**: On WoW Forever `16001`, `UnitPower` can return a protected secret value in combat, which previously froze the Warrior's left Rage arc empty at `0` and prevented high-Rage simmer animations from firing. Added native C++ masked curved `StatusBar` passthrough (`ArcFillMaskLeft.tga` / `ArcFillMaskRight.tga`) in `ArcEngine.lua` so **Warrior Rage** and optional **Health / Mana arcs** render smoothly with live numbers even when values are secret in combat.
+- **Bolder High-Rage Simmer & Reactive Proc Pulses**: Cranked up the simmering red Warcry shockwave pulse in combat (with subtle breathing expansion), triggered by high Rage (or usable Rage spenders when Rage is secret), plus a crisp `0.75s` shockwave burst whenever *Overpower*, *Revenge*, *Execute*, or *Victory Rush* becomes newly ready.
+- Added `UNIT_POWER_FREQUENT` registration and `RageSecret=...` to `/jjh debug`.
+
 ## v1.2.1 (2026-12-25)
 
 - **Edge-Aligned Class Designs (Zero Interior Overlap, No Top Crests)**:
