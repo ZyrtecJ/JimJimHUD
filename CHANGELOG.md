@@ -1,5 +1,18 @@
 # Changelog
 
+## v2.7.0 (2026-12-25)
+
+Adds **Class #8: Rogue v2.0** (*Nightman's Rogue UI* parity + bespoke **Shadowsteel Twin Daggers, Night-Violet Stealth Mist & Venombite Edges** living artwork + additive crescent Slash Surges!).
+
+### Rogue v2.0 (`Classes\Rogue.lua` + `Media\Rogue\`)
+- **Shadowsteel Twin Daggers Artwork (`Media\Rogue\`)**: Edge-aligned gunmetal assassin daggers with alternating Night-Violet & Venombite glowing edges, crimson ruby inlays (`RogueBladeLeft.tga` / `RogueBladeRight.tga`), tintable additive **Crescent Slash Surge** layers (`RogueSurgeLeft.tga` / `RogueSurgeRight.tga`), and dagger-point ring bezel (`RogueRingFrame.tga`). Zero interior bleed, zero top crest!
+- **Secret-Safe 5-Segment Combo Points Bar**: Uses Nightman's native C++ `StatusBar` segment pattern (`SetMinMaxValues(i - 1, i)` fed raw `UnitPower`), lighting cleanly even when secret in combat, shifting to crimson + subtle blade pulse at 5 CP!
+- **Dual Main-Hand + Off-Hand Swing Timer**: Driven by native `PLAYER_SWING` (`MainHand` + `OffHand`) with **40% Parry Haste** on MH; off-hand bar auto-shows while dual-wielding (`OffhandHasWeapon()`).
+- **Ghostly Strike 7s No-Stealth Window (`/jjh gs test`)**: Tracks Ghostly Strike's 7s window from cast (ends early if *Ambush* or *Garrote* lands!), lighting up **Garrote** & **Ambush** brightly on the Ability Row and filling the right curved arc!
+- **Ability Row, Cooldowns (w/ Trinkets & Racials) & Mirrored Proc Alerts**: Tracks *Riposte* (usable glow + bouncing mirrored side alerts w/ optional sound!), *Ghostly Strike, Garrote, Ambush, Envenom, Slice and Dice, Expose Armor, Rupture, Death Mark, Kidney/Cheap Shot, Mutilate*, plus cooldown row (`Always / On CD / Ready`) including **Trinket 1 & 2** (`13/14`) and Racials.
+- **3 Color Schemes (`/jjh scheme nightman|gold|venom`)**, **SnD / Envenom / GS Buff Timer Bars**, **MH & OH Weapon Poisons** (OOC reminder + **Ready Check** essentials), **Run Report**, **Edit Mode**, and **5 Dynamic Rogue Sidebar Tabs**.
+- Zero `:SetAttribute`, zero CLEU, secret-safe Energy Arc.
+
 ## v2.6.0 (2026-12-25)
 
 Adds **Class #7: Hunter v2.0** (*Nock* parity — **zero Ace3 / zero libraries / zero CLEU!** + bespoke **Wildwood Longbow & Feathered Fletching** edge-aligned living artwork & radially aligned Arrow-Flight surges!).

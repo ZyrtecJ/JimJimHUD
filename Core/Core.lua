@@ -3,7 +3,7 @@ local ADDON_NAME, HUD = ...
 local C = HUD.Compat
 local SD = HUD.SpecDetector
 
-HUD.version = "2.6.0"
+HUD.version = "2.7.0"
 HUD.classModules = {}
 HUD.activeModule = nil
 HUD.testMode = false
@@ -79,6 +79,9 @@ local DEFAULT_CHAR_DB = {
         extraSpells = {},
     },
     hunter = {},
+    rogue = {
+        scheme = "nightman",
+    },
 }
 
 local function ApplyDefaults(target, defaults)
@@ -625,7 +628,7 @@ local function RegisterSlashCommands()
                 HUD:Print("Usage: /jjh profile <save|load|list> [name]")
             end
         elseif cmd == "new" then
-            HUD:Print("v2.6.0: Hunter v2.0 (Nock-inspired, zero Ace3: Ranged Auto Shot w/ 0.5s clip zone & Melee weave swing timers, Range Finder w/ Dead Zone & Weave Sweet Spot + sound cues, Pet/Growl/Happiness/Ammo/Tranq warnings, Aspect & Trueshot reminders, Wildwood Bow living art, Ready Check & Run Report)!")
+            HUD:Print("v2.7.0: Rogue v2.0 (Nightman's Rogue UI parity: secret-safe 5-segment Combo Points, Energy arc, MH/OH swing timer w/ 40% parry haste, Ghostly Strike 7s window lighting Garrote & Ambush, Riposte mirrored alerts, SnD/Envenom/Rupture/Expose/Death Mark/Mutilate, Trinkets/Racials, Poisons, Shadowsteel Daggers living art, Ready Check & Run Report)!")
         elseif cmd == "bars" or cmd == "hp" then
             JimJimHUDDB.showResourceArcs = not JimJimHUDDB.showResourceArcs
             HUD:ApplyLayout()

@@ -113,6 +113,16 @@ local function NewMetrics()
         tranqUsed = 0,
         fdUsed = 0,
         mendPetUsed = 0,
+        sndUp = 0,
+        envenomUp = 0,
+        ruptureUp = 0,
+        garroteUp = 0,
+        exposeUp = 0,
+        riposteUsed = 0,
+        ghostlyUsed = 0,
+        kicksLanded = 0,
+        finishers5CP = 0,
+        cdBurstUsed = 0,
     }
 end
 
@@ -313,6 +323,9 @@ function RR:ShowDemoReport()
             autoShots = 186, aimedMultiCast = 44, raptorWeaves = 19,
             stingUp = 13 * 60 + 20, markUp = 15 * 60 + 10, deadZoneSec = 6,
             rapidFireUsed = 5, bwUsed = 7, tranqUsed = 3, fdUsed = 4, mendPetUsed = 8,
+            sndUp = 15 * 60 + 10, envenomUp = 11 * 60 + 40, ruptureUp = 12 * 60,
+            garroteUp = 4 * 60, exposeUp = 10 * 60,
+            riposteUsed = 18, ghostlyUsed = 12, kicksLanded = 9, finishers5CP = 27, cdBurstUsed = 6,
         },
     }
     self:ShowReport(demo)

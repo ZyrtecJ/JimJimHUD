@@ -1,8 +1,8 @@
-# JimJimHUD v2.6
+# JimJimHUD v2.7
 
 Modular, specialization-aware curved class HUDs for **World of Warcraft: Forever** (`Interface: 16001`) — built with **no WeakAuras** and **no external libraries**.
 
-## Core v2.6 Shared Systems
+## Core v2.7 Shared Systems
 - **Run Report (`Core\RunReport.lua`)**: Quietly grades every dungeon/raid pull (`Run: N pulls • B+` pill mid-run), opens a full color-coded Report Card on exit with **`Post to party`** and **`Each pull`** view (`/jjh run` / `/jjh run demo`).
 - **Tank-Spec-Only Tank Tools (`Core\TankTools.lua`)**: Active **only on Prot/Tank Warrior & Prot Paladin** — `<Mob> is on <Ally>! TAUNT!` aggro warning plus party callouts for failed taunts, major cooldowns, and interrupts (`/jjh tank test`).
 - **Blizzard Cooldown Manager Combat Reader (`Core\CooldownManager.lua`)**: Per-icon alpha hiding, exact `cooldownID`/`isActive` matching, auto-opens Buffs tab, + 4-step setup guide (`/jjh setup`).
@@ -18,9 +18,10 @@ Modular, specialization-aware curved class HUDs for **World of Warcraft: Forever
 - **Warlock v2.0** (*Warlock_Hud* parity + Demonic Horns & Fel Soulfire Living Art): Edge-aligned obsidian horns & fel-emerald soulfire + Void/Fel surges, secret-safe Mana arc + **Soul Shard pill** (overflow alert + OOC cleaner `/jjh shards clean`), Cast/Channel arc w/ **Drain/Wrack/RoF tick markers**, Target DoTs & Forever procs (*Nightfall, Decimation, Soul Harvest, Shadow and Flame, Demonic Brand*), **Multi-Target DoTs** (up to 16 enemies, threat, execute ticks, est. dmg), **Summon Request Queue** (`/jjh summon`), **Raid Assignments** (`/jjh assign`), **Pet Health Warning**, **Ready Check Essentials**, 5 dynamic Warlock tabs, and **Run Report**.
 - **Priest v2.0** (*PriestHUD* parity + Dynamic Light / Shadowform Cathedral Art): Edge-aligned gothic cathedral filigree & halo sunbeams shifting dynamically between **Holy Gold**, **Disc Pearl-Blue**, and **Shadowform Violet**, spec-adaptive primary row (*PW: Shield, Holy Fire, Penance, PoM, Mind Blast, SW: Pain, Devouring Plague, Vampiric Embrace, Shadow Weaving x5*) w/ **blue OOM & red range tints**, **Power Infusion ally timer** (`/jjh pi test`), *Inner Fire* charges, *Utility + Racials* row (`/jjh util`), **Cross-Spec additions**, Mana Potions, **Ready Check Essentials**, 5 dynamic Priest tabs, and **Run Report**.
 - **Hunter v2.0** (*Nock* parity, zero Ace3 + Wildwood Bow & Fletching Art): Dual **Ranged Auto Shot (`0.5s` clip zone) & Melee weave** swing timers (`/jjh swing test`), **Range Finder** (`MELEE | DEAD ZONE 5-8y | WEAVE 8-10y | RANGED | OOR`, `/jjh range test`) w/ sound cues & crimson flash, **Feign Death** arc countdown, **Pet Health/Happiness/Growl/Lone Wolf**, **Tranq Shot**, **Low Ammo**, **Aspect & Trueshot** alerts, Cooldown Grid w/ OOM/OOR tints, **Ready Check Essentials**, 5 dynamic Hunter tabs, and **Run Report**.
+- **Rogue v2.0** (*Nightman's Rogue UI* parity + Shadowsteel Daggers Art): Secret-safe **5-segment Combo Points** (crimson pulse at 5 CP), Energy arc, **MH/OH swing timer** w/ 40% parry haste, **Ghostly Strike 7s window** lighting *Garrote* & *Ambush* (`/jjh gs test`), **Riposte** mirrored proc alerts (`/jjh riposte test`), *SnD / Envenom / Rupture / Expose / Death Mark / Mutilate*, Cooldowns + **Trinkets 13/14 + Racials**, **MH/OH Poisons**, 3 color schemes (`/jjh scheme nightman|gold|venom`), **Ready Check Essentials**, 5 dynamic Rogue tabs, and **Run Report**.
 
 ## Key Slash Commands
-`/jjh` • `/jjh rc [preview]` • `/jjh setup` • `/jjh edit` • `/jjh test` • `/jjh run [demo]` • `/jjh range [test]` • `/jjh swing [test]` • `/jjh ammo` • `/jjh pet` • `/jjh tank [test]` • `/jjh shards [clean]` • `/jjh multi test` • `/jjh summon [test|clear]` • `/jjh poly [on|off|test|list]` • `/jjh group [on|off|test]` • `/jjh wf test` • `/jjh profile <save|load|list> <name>` • `/jjh bars` • `/jjh cpu [s]` • `/jjh new` • `/jjh status`
+`/jjh` • `/jjh rc [preview]` • `/jjh setup` • `/jjh edit` • `/jjh test` • `/jjh run [demo]` • `/jjh scheme <nightman|gold|venom>` • `/jjh gs test` • `/jjh riposte test` • `/jjh poisons` • `/jjh range [test]` • `/jjh swing [test]` • `/jjh tank [test]` • `/jjh shards [clean]` • `/jjh multi test` • `/jjh summon [test|clear]` • `/jjh poly [on|off|test|list]` • `/jjh group [on|off|test]` • `/jjh wf test` • `/jjh profile <save|load|list> <name>` • `/jjh cpu [s]` • `/jjh new` • `/jjh status`
 
 ## Automated Releases
 Tagging `v*` triggers `.github/workflows/release.yml` (`BigWigsMods/packager@v2` + Discord webhook).

@@ -33,3 +33,4 @@ Classes\Mage.lua
 Classes\Warlock.lua
 Classes\Priest.lua
 Classes\Hunter.lua
+Classes\Rogue.lua
