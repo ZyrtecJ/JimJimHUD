@@ -165,6 +165,7 @@ local DEFAULT_RG_DB = {
     showCombo       = true,
     showSwing       = true,
     showOffhand     = true,
+    hideBlizzSwing  = true,
     showAuraBars    = true,
     showCC          = true,
     showProcs       = true,
@@ -272,6 +273,12 @@ local state = {
     lastStealthScan = 0,
     stealthLevel = "SAFE",
     stealthLabel = "",
+    nativeBound = false,
+    nativeSeen = 0,
+    nativeActive = { mh = false, oh = false },
+    nativeFrames = {},
+    nativeExtra = {},
+    hidBlizzSwing = false,
 }
 
 -- =========================================================================
@@ -411,9 +418,160 @@ local function GetDefaultPoisonForHand(hand)
     return nil, 0, nil
 end
 
+local function DetectOffhandWeapon()
+    if not GetInventoryItemID then return state.hasOffhand end
+    local okID, id = pcall(GetInventoryItemID, "player", 17)
+    if not okID or C.IsSecret(id) then return state.hasOffhand end
+    if id == nil then return false end
+
+    if UnitAttackSpeed then
+        local okS, mh, oh = pcall(UnitAttackSpeed, "player")
+        if okS then
+            local mhN = C.SafeNumber(mh)
+            local ohN = C.SafeNumber(oh)
+            if mhN and mhN > 0.3 then state.mhDur = mhN end
+            if ohN ~= nil then
+                if ohN > 0.3 then state.ohDur = ohN end
+                return ohN > 0
+            elseif not C.IsSecret(oh) then
+                local infoFn = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+                if infoFn then
+                    local okI, _, _, _, _, _, classID, subClassID = pcall(infoFn, id)
+                    if okI and not C.IsSecret(classID) then
+                        return (classID == 2 and subClassID ~= 6)
+                    end
+                end
+            end
+        end
+    end
+
+    local infoFn = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+    if infoFn then
+        local okI, _, _, _, _, _, classID, subClassID = pcall(infoFn, id)
+        if okI and not C.IsSecret(classID) then
+            return (classID == 2 and subClassID ~= 6)
+        end
+    end
+    return state.hasOffhand
+end
+
+local nativeHooked = setmetatable({}, { __mode = "k" })
+
+local function NativeSwingCVarOff()
+    if not (C_CVar and C_CVar.GetCVar) then return false end
+    local ok, v = pcall(C_CVar.GetCVar, "showSwingTimer")
+    return (ok and v == "0") or false
+end
+
+local function UsingNativeSwing()
+    if not state.nativeBound or not RG.swFrame then return false end
+    local now = GetTime()
+    if state.nativeSeen > 0 and (now - state.nativeSeen) <= 4.0 then return true end
+    if NativeSwingCVarOff() then return false end
+    return true
+end
+
+local function ApplyNativeSwingVisibility()
+    local db = GetDB()
+    local hide = (db.showSwing ~= false) and (db.hideBlizzSwing ~= false)
+    local all = {}
+    for _, f in pairs(state.nativeFrames) do all[#all + 1] = f end
+    for _, f in pairs(state.nativeExtra) do all[#all + 1] = f end
+    for _, f in ipairs(all) do
+        if hide then
+            pcall(f.SetAlpha, f, 0)
+            state.hidBlizzSwing = true
+        elseif state.hidBlizzSwing then
+            pcall(f.SetAlpha, f, 1)
+        end
+    end
+    if not hide then state.hidBlizzSwing = false end
+    if RG.swFrame and not UsingNativeSwing() then
+        pcall(RG.swFrame.mh.SetMinMaxValues, RG.swFrame.mh, 0, 1)
+        pcall(RG.swFrame.oh.SetMinMaxValues, RG.swFrame.oh, 0, 1)
+    end
+end
+
+local function EnsureNativeSwingCVar()
+    if GetDB().showSwing == false or not state.nativeBound then return end
+    if not (C_CVar and C_CVar.GetCVar and C_CVar.SetCVar) then return end
+    local ok, v = pcall(C_CVar.GetCVar, "showSwingTimer")
+    if ok and v == "1" then return end
+    if InCombatLockdown and InCombatLockdown() then return end
+    pcall(C_CVar.SetCVar, "showSwingTimer", "1")
+end
+
+local function BindNativeSwingTimer()
+    local h = hooksecurefunc
+    if not h or not RG.swFrame then return end
+    local map = { mh = "SwingTimerMainHandFrame", oh = "SwingTimerOffHandFrame" }
+    local foundAny = false
+    for hand, fname in pairs(map) do
+        local f = _G[fname]
+        if f and f.GetStatusBar and f.ResetSwingTimer then
+            foundAny = true
+            state.nativeFrames[hand] = f
+            if not nativeHooked[f] then
+                nativeHooked[f] = true
+                local sb = f:GetStatusBar()
+                if sb then
+                    h(sb, "SetValue", function(_, v)
+                        state.nativeSeen = GetTime()
+                        if not RG.swFrame or GetDB().showSwing == false then return end
+                        local target = (hand == "mh") and RG.swFrame.mh or RG.swFrame.oh
+                        if target then pcall(target.SetValue, target, v) end
+                    end)
+                end
+                h(f, "ResetSwingTimer", function()
+                    state.nativeActive[hand] = true
+                    state.nativeSeen = GetTime()
+                    local d = f.swingDuration
+                    local dn = C.SafeNumber(d)
+                    if dn and dn > 0.3 then
+                        if hand == "mh" then state.mhDur = dn else state.ohDur = dn end
+                    end
+                    local sbf = f:GetStatusBar()
+                    local target = RG.swFrame and ((hand == "mh") and RG.swFrame.mh or RG.swFrame.oh) or nil
+                    if sbf and target then
+                        local okM, mn, mx = pcall(sbf.GetMinMaxValues, sbf)
+                        if okM and mn ~= nil and mx ~= nil then
+                            pcall(target.SetMinMaxValues, target, mn, mx)
+                        end
+                    end
+                end)
+                if f.ClearSwingTimer then
+                    h(f, "ClearSwingTimer", function()
+                        state.nativeActive[hand] = false
+                        local target = RG.swFrame and ((hand == "mh") and RG.swFrame.mh or RG.swFrame.oh) or nil
+                        if target then
+                            pcall(target.SetMinMaxValues, target, 0, 1)
+                            pcall(target.SetValue, target, 0)
+                        end
+                    end)
+                end
+                if f.UpdateSystemSettingOpacity then
+                    h(f, "UpdateSystemSettingOpacity", function() ApplyNativeSwingVisibility() end)
+                end
+            end
+        end
+    end
+    local rng = _G["SwingTimerRangedFrame"]
+    if rng and rng.SetAlpha and not state.nativeExtra["SwingTimerRangedFrame"] then
+        state.nativeExtra["SwingTimerRangedFrame"] = rng
+        if rng.UpdateSystemSettingOpacity then
+            h(rng, "UpdateSystemSettingOpacity", function() ApplyNativeSwingVisibility() end)
+        end
+    end
+    if foundAny then
+        state.nativeBound = true
+        EnsureNativeSwingCVar()
+        ApplyNativeSwingVisibility()
+    end
+end
+
 local function RefreshKnownSpells()
     state.racialByName = select(2, C.GetPlayerRacialInfo())
-    state.hasOffhand = (OffhandHasWeapon and OffhandHasWeapon() == true)
+    state.hasOffhand = DetectOffhandWeapon()
     state.knowsVenom = C.IsSpellIDKnown(VENOM_TALENT) or C.HasTalentByName("Venom")
     state.knowsBootKnife = C.IsSpellIDKnown(BOOT_KNIFE_TALENT) or C.HasTalentByName("Boot Knife")
     state.knowsPoised = C.IsSpellIDKnown(POISED_PASSIVE) or (C.IsSpellKnownByName("Poised") ~= nil)
@@ -795,7 +953,7 @@ local function SyncAurasAndPoisons()
             end
         end
     end
-    state.hasOffhand = (OffhandHasWeapon and OffhandHasWeapon() == true)
+    state.hasOffhand = DetectOffhandWeapon()
 
     -- Riposte usable check + Ghostly Strike 7s window
     local ripKnown = C.IsSpellKnownByName("Riposte") ~= nil
@@ -1101,7 +1259,7 @@ function RG:Init(parentAnchor)
 
     -- 5. Dual Main-Hand + Off-Hand Swing Timer (rg_swing)
     local swFrame = CreateFrame("Frame", "JimJimHUDRogueSwing", UIParent, C.BACKDROP_TEMPLATE)
-    swFrame:SetSize(256, 18)
+    swFrame:SetSize(256, 22)
     swFrame:SetPoint("CENTER", UIParent, "CENTER", 0, -144)
     if swFrame.SetBackdrop then
         swFrame:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
@@ -1109,10 +1267,10 @@ function RG:Init(parentAnchor)
         swFrame:SetBackdropBorderColor(0.16, 0.14, 0.22, 0.95)
     end
     local mh = CreateFrame("StatusBar", nil, swFrame)
-    mh:SetPoint("TOPLEFT", 2, -2); mh:SetPoint("TOPRIGHT", -2, -2); mh:SetHeight(7)
+    mh:SetPoint("TOPLEFT", 2, -2); mh:SetPoint("TOPRIGHT", -2, -2); mh:SetHeight(9)
     mh:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8"); mh:SetMinMaxValues(0, 1)
     local oh = CreateFrame("StatusBar", nil, swFrame)
-    oh:SetPoint("BOTTOMLEFT", 2, 2); oh:SetPoint("BOTTOMRIGHT", -2, 2); oh:SetHeight(5)
+    oh:SetPoint("BOTTOMLEFT", 2, 2); oh:SetPoint("BOTTOMRIGHT", -2, 2); oh:SetHeight(7)
     oh:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8"); oh:SetMinMaxValues(0, 1)
     swFrame.mh = mh; swFrame.oh = oh
     self.swFrame = swFrame
@@ -1330,6 +1488,8 @@ function RG:Init(parentAnchor)
 
     -- Events (ZERO CLEU!)
     local ev = CreateFrame("Frame")
+    ev:RegisterEvent("ADDON_LOADED")
+    ev:RegisterEvent("PLAYER_ENTERING_WORLD")
     ev:RegisterEvent("PLAYER_SWING")
     ev:RegisterEvent("PLAYER_ENTER_COMBAT")
     ev:RegisterEvent("PLAYER_LEAVE_COMBAT")
@@ -1351,7 +1511,12 @@ function RG:Init(parentAnchor)
     ev:RegisterEvent("PLAYER_REGEN_ENABLED")
     ev:SetScript("OnEvent", function(_, event, arg1, arg2, arg3)
         local now = GetTime()
-        if event == "PLAYER_ENTER_COMBAT" then
+        if event == "ADDON_LOADED" and arg1 == "Blizzard_SwingTimer" then
+            BindNativeSwingTimer()
+        elseif event == "PLAYER_ENTERING_WORLD" then
+            BindNativeSwingTimer()
+            RefreshKnownSpells()
+        elseif event == "PLAYER_ENTER_COMBAT" then
             state.autoAttacking = true
         elseif event == "PLAYER_LEAVE_COMBAT" then
             state.autoAttacking = false
@@ -1515,6 +1680,7 @@ function RG:Init(parentAnchor)
 
     self:ApplyLayout()
     self:RefreshUtilityButtons(true)
+    BindNativeSwingTimer()
 end
 
 function RG:ApplyLayout()
@@ -1560,7 +1726,7 @@ function RG:IsIdle()
         return false
     end
     local now = GetTime()
-    if state.mhEnd > now or state.ohEnd > now or state.gsWindowEnd > now or state.cueUntil > now then return false end
+    if state.mhEnd > now or state.ohEnd > now or state.nativeActive.mh or state.nativeActive.oh or state.gsWindowEnd > now or state.cueUntil > now then return false end
     if (now - (state.surgeStart or 0)) < (state.surgeDur or 0) then return false end
     if state.riposteUp or state.poisedUp or state.coldBloodUp or state.remorseEnd > now then return false end
     if next(state.castTimers) ~= nil or #state.ccActive > 0 or next(state.activeBuffs) ~= nil then return false end
@@ -1711,17 +1877,28 @@ function RG:OnUpdate(elapsed)
         end
     end
 
-    -- 4. Dual MH / OH Swing Timer
+    -- 4. Dual MH / OH Swing Timer (mirrors Blizzard_SwingTimer in Forever; falls back to PLAYER_SWING!)
     if db.showSwing ~= false then
-        local mhPct = (state.mhEnd > now) and math.min(1, math.max(0, (now - state.mhStart) / math.max(0.1, state.mhDur))) or 0
-        local ohPct = (state.ohEnd > now) and math.min(1, math.max(0, (now - state.ohStart) / math.max(0.1, state.ohDur))) or 0
         self.swFrame.mh:SetStatusBarColor(pal.swing[1], pal.swing[2], pal.swing[3], 0.95)
-        self.swFrame.mh:SetValue(mhPct)
-        local showOH = db.showOffhand and state.hasOffhand
+        local showOH = (db.showOffhand ~= false) and state.hasOffhand
         self.swFrame.oh:SetShown(showOH)
         if showOH then
             self.swFrame.oh:SetStatusBarColor(pal.offhand[1], pal.offhand[2], pal.offhand[3], 0.92)
-            self.swFrame.oh:SetValue(ohPct)
+            self.swFrame:SetHeight(22)
+            self.swFrame.mh:SetHeight(9)
+        else
+            self.swFrame:SetHeight(14)
+            self.swFrame.mh:SetHeight(10)
+        end
+        if not UsingNativeSwing() then
+            local mhPct = (state.mhEnd > now) and math.min(1, math.max(0, (now - state.mhStart) / math.max(0.1, state.mhDur))) or 0
+            local ohPct = (state.ohEnd > now) and math.min(1, math.max(0, (now - state.ohStart) / math.max(0.1, state.ohDur))) or 0
+            self.swFrame.mh:SetMinMaxValues(0, 1)
+            self.swFrame.mh:SetValue(mhPct)
+            if showOH then
+                self.swFrame.oh:SetMinMaxValues(0, 1)
+                self.swFrame.oh:SetValue(ohPct)
+            end
         end
     end
 
@@ -2262,9 +2439,10 @@ function RG:BuildSidebarTabs(O)
         O.CreateSectionHeader(p, "Combo Points, Dual Swing, Buff & CC Bars", 0, -4, 452)
         O.CreateToggle(p, "Combo Points bar", "Secret-safe 5-segment CP bar.", 0, -26, 214, function() return db.showCombo end, function(v) db.showCombo = v; RG:ApplyLayout() end)
         O.CreateToggle(p, "Dual swing timer", "Main-hand + 40% parry haste.", 234, -26, 214, function() return db.showSwing end, function(v) db.showSwing = v; RG:ApplyLayout() end)
-        O.CreateToggle(p, "Include off-hand", "Shown while dual-wielding.", 0, -54, 214, function() return db.showOffhand end, function(v) db.showOffhand = v end)
-        O.CreateToggle(p, "Buff timer bars (5)", "AR, BF, GS, Venom, BK, SnD, Evasion...", 234, -54, 214, function() return db.showAuraBars end, function(v) db.showAuraBars = v; RG:ApplyLayout() end)
-        O.CreateToggle(p, "CC timer bars", "Sap, Blind, Gouge, Cheap/Kidney Shot.", 0, -82, 214, function() return db.showCC end, function(v) db.showCC = v; RG:ApplyLayout() end)
+        O.CreateToggle(p, "Include off-hand", "Shown while dual-wielding.", 0, -54, 214, function() return db.showOffhand ~= false end, function(v) db.showOffhand = v end)
+        O.CreateToggle(p, "Hide Blizzard swing bars", "Makes default swing bars transparent.", 234, -54, 214, function() return db.hideBlizzSwing ~= false end, function(v) db.hideBlizzSwing = v; ApplyNativeSwingVisibility() end)
+        O.CreateToggle(p, "Buff timer bars (5)", "AR, BF, GS, Venom, BK, SnD, Evasion...", 0, -82, 214, function() return db.showAuraBars end, function(v) db.showAuraBars = v; RG:ApplyLayout() end)
+        O.CreateToggle(p, "CC timer bars", "Sap, Blind, Gouge, Cheap/Kidney Shot.", 234, -82, 214, function() return db.showCC end, function(v) db.showCC = v; RG:ApplyLayout() end)
     end)
 
     O.AddTab("rg_alerts", "Alerts & Stealth Eye", "Interface\\Icons\\Ability_Kick", function(p)
