@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.9.4 (2026-12-27)
+
+### Shaman Hand-Painted Stormcaller Crest Art (`Media\Shaman\` + `Classes\Shaman.lua`)
+- Replaced the procedural Shaman edge textures with hand-painted classic Blizzard-style **Stormcaller Crest** ornaments (`ShamanStormLeft.tga` / `ShamanStormRight.tga`): dark storm-iron & carved wood, beaten bronze straps, glowing cobalt-cyan lightning runes, jagged spear tips, and a spirit-wolf crest medallion with four elemental gem accents fitted to the thin curved HUD arcs.
+- Built a silhouette-matched grayscale additive **Elemental Surge Glow** layer (`ShamanLightningLeft.tga` / `ShamanLightningRight.tga`) so element-tinted Chain-Lightning surges and the Maelstrom Weapon 5-stack pulse hug the new crest cleanly.
+- Brightened the Stormcaller Crest during `/jjh test` and Edit Mode out of combat (`0.90` base alpha vs `0.42` idle OOC) and updated the toggle label to **Stormcaller Crest & Surge art**.
+
 ## v2.9.3 (2026-12-27)
 
 ### Warrior Hand-Painted Forged Plate Art (`Media\Warrior\` + `Classes\Warrior.lua`)

@@ -961,8 +961,9 @@ function S:OnUpdate(elapsed)
         local dAlpha = (JimJimHUDDB and JimJimHUDDB.designAlpha) or 0.90
         state.pulsePhase = state.pulsePhase + elapsed * 3.8
         local breathe = 0.5 + 0.5 * math.sin(state.pulsePhase * 0.65)
-        self.stormLeft:SetAlpha(math.min(1, ((HUD.inCombat and 0.88 or 0.36) + 0.12 * breathe) * dAlpha))
-        self.stormRight:SetAlpha(math.min(1, ((HUD.inCombat and 0.88 or 0.36) + 0.12 * breathe) * dAlpha))
+        local baseA = (HUD.inCombat or HUD.testMode or state.editShown) and 0.90 or 0.42
+        self.stormLeft:SetAlpha(math.min(1, (baseA + 0.10 * breathe) * dAlpha))
+        self.stormRight:SetAlpha(math.min(1, (baseA + 0.10 * breathe) * dAlpha))
         local pAge = now - (state.pulseStart or 0)
         if state.pulseStart > 0 and pAge >= 0 and pAge < state.pulseDur then
             local p = pAge / state.pulseDur
@@ -1033,7 +1034,7 @@ function S:BuildSidebarTabs(O)
         O.CreateToggle(p, "Show Totem Bar", "4-element clickable bar + Call/Recall.", 0, -26, 214, function() return db.showTotemBar end, function(v) db.showTotemBar = v; S:ApplyLayout() end)
         O.CreateToggle(p, "Out-of-range mark", "Red strip when outside your buff totem range.", 234, -26, 214, function() return db.showTotemRange end, function(v) db.showTotemRange = v end)
         O.CreateToggle(p, "Show keybinds", "Action bar / macro keycaps on icons.", 0, -54, 214, function() return db.showKeybinds end, function(v) db.showKeybinds = v end)
-        O.CreateToggle(p, "Storm & Lightning art", "Keep edge-aligned runes & crackling surges.", 234, -54, 214, function() return db.showClassArt end, function(v) db.showClassArt = v; S:ApplyLayout() end)
+        O.CreateToggle(p, "Stormcaller Crest & Surge art", "Toggle Stormcaller crest & lightning surges.", 234, -54, 214, function() return db.showClassArt end, function(v) db.showClassArt = v; S:ApplyLayout() end)
         O.CreateSectionHeader(p, "Totem Sets (Switch anytime with /jjh set <1|2|3>)", 0, -94, 452)
         for i = 1, 3 do
             O.CreateActionButton(p, "Save Set " .. i, (i - 1) * 150, -118, 70, 24, function() S:SaveTotemSet(i) end)
