@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.9.3 (2026-12-27)
+
+### Warrior Hand-Painted Forged Plate Art (`Media\Warrior\` + `Classes\Warrior.lua`)
+- Replaced the procedural Warrior edge textures with hand-painted classic Blizzard-style **Forged Plate** ornaments (`WarriorHornLeft.tga` / `WarriorHornRight.tga`): riveted battle-scarred dark steel, worn bronze/brass trim, carved crimson enamel inlay, notched spearhead tips, and a crossed-swords-over-shield Warrior class crest fitted to the thin curved HUD arcs.
+- Built a silhouette-matched grayscale additive **Shout / High-Rage Crimson Glow** layer (`WarriorShockwaveLeft.tga` / `WarriorShockwaveRight.tga`) so Battle/Demo/Commanding Shout shockwaves and the `>= 70%` Rage crimson simmer hug the new armor cleanly.
+- Brightened the Forged Plate art during `/jjh test` and Edit Mode out of combat for easier previewing, and updated the toggle label to **Forged Plate & Shockwave art**.
+
 ## v2.9.2 (2026-12-27)
 
 ### Rogue Dual Right Arcs & `BAIL OUT!` Escape Bar (`Classes\Rogue.lua`)

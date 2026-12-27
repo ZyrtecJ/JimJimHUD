@@ -1029,8 +1029,9 @@ function W:OnUpdate(elapsed)
         local dAlpha = (JimJimHUDDB and JimJimHUDDB.designAlpha) or 0.90
         local animScale = (db.animations == "REDUCED") and 0.55 or 1.0
         state.roarPhase = state.roarPhase + elapsed * 4.6
-        self.hornLeft:SetAlpha(math.min(1, (HUD.inCombat and 0.88 or 0.38) * dAlpha * animScale))
-        self.hornRight:SetAlpha(math.min(1, (HUD.inCombat and 0.88 or 0.38) * dAlpha * animScale))
+        local baseA = (HUD.inCombat or HUD.testMode or state.editShown) and 0.92 or 0.42
+        self.hornLeft:SetAlpha(math.min(1, baseA * dAlpha * animScale))
+        self.hornRight:SetAlpha(math.min(1, baseA * dAlpha * animScale))
 
         local rAge = now - (state.roarStart or 0)
         if state.roarStart > 0 and rAge >= 0 and rAge < state.roarDur then
@@ -1123,7 +1124,7 @@ function W:BuildSidebarTabs(O)
         O.CreateToggle(p, "Show Spec Arc", "Prot: Shield Block (2), Arms: Sweeping Strikes (5), Fury: Enrage/DW.", 0, -54, 214, function() return db.showSpecArc end, function(v) db.showSpecArc = v end)
         O.CreateToggle(p, "Ghost arcs", "Breathing outline when ability is ready & off CD.", 234, -54, 214, function() return db.showGhostArcs end, function(v) db.showGhostArcs = v end)
         O.CreateToggle(p, "Inner racial arc", "Countdown active racial inside the left arc.", 0, -82, 214, function() return db.showRacialArc end, function(v) db.showRacialArc = v end)
-        O.CreateToggle(p, "Horn & Shockwave art", "Toggle edge-aligned iron spikes & shout roar.", 234, -82, 214, function() return db.showClassArt end, function(v) db.showClassArt = v; W:ApplyLayout() end)
+        O.CreateToggle(p, "Forged Plate & Shockwave art", "Toggle forged plate armor crest & shout glow.", 234, -82, 214, function() return db.showClassArt end, function(v) db.showClassArt = v; W:ApplyLayout() end)
         O.CreateStepper(p, "Arc scale", "Scale the segmented spec arc.", 0, -114, 214, 50, 200, 10, "%d%%", function() return db.arcScale end, function(v) db.arcScale = v; W:ApplyLayout() end)
         O.CreateSectionHeader(p, "Border Style & Color", 0, -154, 452)
         O.CreateDropdown(p, "Border style", "8 border presets.", 0, -176, 214, BORDER_STYLES, function() return db.borderStyle end, function(v) db.borderStyle = v; W:ApplyLayout() end)
