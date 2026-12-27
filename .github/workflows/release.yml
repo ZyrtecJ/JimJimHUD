@@ -47,51 +47,152 @@ jobs:
           if [ -z "$CHANGELOG" ]; then
             PREV_TAG=$(git describe --tags --abbrev=0 --match "v*" HEAD^ 2>/dev/null || true)
             if [ -n "$PREV_TAG" ]; then
-              CHANGELOG=$(git log "${PREV_TAG}..HEAD" --no-merges --pretty=format:"• %s")
+              CHANGELOG=$(git log "${PREV_TAG}..HEAD" --no-merges --pretty=format:"- %s")
             else
-              CHANGELOG=$(git log -1 --pretty=format:"• %s")
+              CHANGELOG=$(git log -1 --pretty=format:"- %s")
             fi
           fi
           if [ -z "$CHANGELOG" ]; then
-            CHANGELOG="• New release published."
+            CHANGELOG="- New release published."
           fi
 
           export CHANGELOG
           python3 - <<'PY'
-          import json, os, urllib.request
+          import json
+          import os
+          import re
+          import subprocess
+          import sys
+          import urllib.parse
+          import urllib.request
           from datetime import datetime, timezone
+
+          MARKER_RE = re.compile(r"<!--\s*discord-message-id:(\d+)\s*-->")
+
+
+          def build_post_url(webhook_url: str) -> str:
+              parts = urllib.parse.urlsplit(webhook_url)
+              base_path = parts.path.rstrip("/")
+              query = [(k, v) for k, v in urllib.parse.parse_qsl(parts.query, keep_blank_values=True) if k != "wait"]
+              query.append(("wait", "true"))
+              return urllib.parse.urlunsplit((parts.scheme, parts.netloc, base_path, urllib.parse.urlencode(query), parts.fragment))
+
+
+          def build_patch_url(webhook_url: str, msg_id: str) -> str:
+              parts = urllib.parse.urlsplit(webhook_url)
+              base_path = parts.path.rstrip("/")
+              query = [(k, v) for k, v in urllib.parse.parse_qsl(parts.query, keep_blank_values=True) if k != "wait"]
+              return urllib.parse.urlunsplit((parts.scheme, parts.netloc, f"{base_path}/messages/{msg_id}", urllib.parse.urlencode(query), parts.fragment))
+
+
+          def extract_marker_id(body: str):
+              if not body:
+                  return None
+              match = MARKER_RE.search(body)
+              return match.group(1) if match else None
+
+
+          def update_body_marker(body: str, msg_id: str) -> str:
+              cleaned = MARKER_RE.sub("", body or "").rstrip()
+              marker = f"<!-- discord-message-id:{msg_id} -->"
+              return f"{cleaned}\n\n{marker}" if cleaned else marker
+
+
+          def gh_request(url: str, token: str, method: str = "GET", payload=None):
+              data = json.dumps(payload).encode("utf-8") if payload is not None else None
+              headers = {
+                  "Authorization": f"Bearer {token}",
+                  "Accept": "application/vnd.github+json",
+                  "User-Agent": "JimJimHUD-Release-Workflow",
+              }
+              if data is not None:
+                  headers["Content-Type"] = "application/json"
+              req = urllib.request.Request(url, data=data, headers=headers, method=method)
+              with urllib.request.urlopen(req, timeout=15) as resp:
+                  raw = resp.read().decode("utf-8")
+                  return json.loads(raw) if raw else None
+
+
+          def discord_curl(method: str, url: str, payload: dict):
+              payload_path = "/tmp/discord_payload.json"
+              resp_path = "/tmp/discord_resp.json"
+              with open(payload_path, "w", encoding="utf-8") as fh:
+                  json.dump(payload, fh)
+              result = subprocess.run(
+                  [
+                      "curl", "-sS", "-X", method,
+                      "-H", "Content-Type: application/json",
+                      "--data-binary", f"@{payload_path}",
+                      "-o", resp_path,
+                      "-w", "%{http_code}",
+                      url,
+                  ],
+                  capture_output=True,
+                  text=True,
+              )
+              if result.returncode != 0:
+                  print(f"curl {method} failed: {result.stderr.strip()}", file=sys.stderr)
+                  sys.exit(result.returncode)
+              status = int((result.stdout or "0").strip() or "0")
+              resp_text = ""
+              if os.path.exists(resp_path):
+                  with open(resp_path, "r", encoding="utf-8", errors="replace") as fh:
+                      resp_text = fh.read()
+              return status, resp_text
+
 
           tag = os.environ["TAG"]
           repo = os.environ["REPO"]
           token = os.environ["GITHUB_TOKEN"]
-          changelog = os.environ.get("CHANGELOG", "").strip() or "• New release published."
+          webhook_url = os.environ["DISCORD_WEBHOOK_URL"]
+          changelog = os.environ.get("CHANGELOG", "").strip() or "\u2022 New release published."
 
           if len(changelog) > 1800:
-              changelog = changelog[:1750].rstrip() + "\n… *(see full changelog on GitHub)*"
+              changelog = changelog[:1750].rstrip() + "\n\u2026 *(see full changelog on GitHub)*"
 
           release_url = f"https://github.com/{repo}/releases/tag/{tag}"
           zip_name, zip_url = None, None
+          current_release_id = None
+          current_release_body = ""
+          existing_msg_id = os.environ.get("DISCORD_MESSAGE_ID", "").strip() or None
 
+          releases = []
           try:
-              req = urllib.request.Request(
-                  f"https://api.github.com/repos/{repo}/releases/tags/{tag}",
-                  headers={
-                      "Authorization": f"Bearer {token}",
-                      "Accept": "application/vnd.github+json",
-                      "User-Agent": "JimJimHUD-Release-Workflow",
-                  },
-              )
-              with urllib.request.urlopen(req, timeout=15) as resp:
-                  data = json.loads(resp.read().decode("utf-8"))
-                  release_url = data.get("html_url") or release_url
-                  for asset in data.get("assets", []):
-                      name = asset.get("name", "")
-                      if name.endswith(".zip"):
-                          zip_name = name
-                          zip_url = asset.get("browser_download_url")
-                          break
+              data = gh_request(f"https://api.github.com/repos/{repo}/releases?per_page=30", token)
+              if isinstance(data, list):
+                  releases = data
           except Exception as exc:
-              print(f"Note: could not inspect release assets ({exc}); using release page URL.")
+              print(f"Note: could not list releases ({exc}).")
+
+          current_release = next((r for r in releases if r.get("tag_name") == tag), None)
+          if current_release is None:
+              try:
+                  encoded_tag = urllib.parse.quote(tag, safe="")
+                  current_release = gh_request(f"https://api.github.com/repos/{repo}/releases/tags/{encoded_tag}", token)
+              except Exception as exc:
+                  print(f"Note: could not inspect release for {tag} ({exc}); using release page URL.")
+
+          if isinstance(current_release, dict):
+              current_release_id = current_release.get("id")
+              current_release_body = current_release.get("body") or ""
+              release_url = current_release.get("html_url") or release_url
+              for asset in current_release.get("assets", []):
+                  name = asset.get("name", "")
+                  if name.endswith(".zip"):
+                      zip_name = name
+                      zip_url = asset.get("browser_download_url")
+                      break
+
+          if not existing_msg_id:
+              existing_msg_id = extract_marker_id(current_release_body)
+          if not existing_msg_id:
+              for rel in releases:
+                  if rel.get("tag_name") == tag:
+                      continue
+                  found = extract_marker_id(rel.get("body") or "")
+                  if found:
+                      existing_msg_id = found
+                      break
 
           fields = [
               {
@@ -116,28 +217,64 @@ jobs:
               }
           )
 
-          payload = {
+          embeds = [
+              {
+                  "title": f"\u2694\ufe0f JimJimHUD {tag} Released",
+                  "url": release_url,
+                  "color": 0xFFD24C,
+                  "description": f"**What's New**\n{changelog}",
+                  "fields": fields,
+                  "footer": {"text": "JimJimHUD \u2022 WoW Forever"},
+                  "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              }
+          ]
+
+          patch_payload = {
+              "allowed_mentions": {"parse": []},
+              "embeds": embeds,
+          }
+          post_payload = {
               "username": "JimJimHUD Releases",
               "allowed_mentions": {"parse": []},
-              "embeds": [
-                  {
-                      "title": f"JimJimHUD {tag} Released",
-                      "url": release_url,
-                      "color": 0xFFD24C,
-                      "description": f"**What's New**\n{changelog}",
-                      "fields": fields,
-                      "footer": {"text": "JimJimHUD • WoW Forever"},
-                      "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-                  }
-              ],
+              "embeds": embeds,
           }
 
-          with open("/tmp/discord_payload.json", "w", encoding="utf-8") as fh:
-              json.dump(payload, fh)
-          PY
+          final_msg_id = None
+          if existing_msg_id:
+              status, resp_text = discord_curl("PATCH", build_patch_url(webhook_url, existing_msg_id), patch_payload)
+              if 200 <= status < 300:
+                  try:
+                      final_msg_id = json.loads(resp_text).get("id") or existing_msg_id
+                  except Exception:
+                      final_msg_id = existing_msg_id
+                  print(f"Updated existing Discord message {final_msg_id} in place.")
+              elif status in (400, 403, 404):
+                  print(f"Note: could not edit Discord message {existing_msg_id} (HTTP {status}); posting a new message instead.")
+              else:
+                  print(f"Discord PATCH failed (HTTP {status}): {resp_text}", file=sys.stderr)
+                  sys.exit(1)
 
-          curl --fail-with-body -sS -X POST \
-            -H "Content-Type: application/json" \
-            -d @/tmp/discord_payload.json \
-            "$DISCORD_WEBHOOK_URL"
-          echo "Discord release announcement sent."
+          if not final_msg_id:
+              status, resp_text = discord_curl("POST", build_post_url(webhook_url), post_payload)
+              if not (200 <= status < 300):
+                  print(f"Discord POST failed (HTTP {status}): {resp_text}", file=sys.stderr)
+                  sys.exit(1)
+              try:
+                  final_msg_id = json.loads(resp_text).get("id")
+              except Exception:
+                  final_msg_id = None
+              print(f"Posted new Discord message {final_msg_id}.")
+
+          if current_release_id and final_msg_id:
+              try:
+                  updated_body = update_body_marker(current_release_body, final_msg_id)
+                  gh_request(
+                      f"https://api.github.com/repos/{repo}/releases/{current_release_id}",
+                      token,
+                      method="PATCH",
+                      payload={"body": updated_body},
+                  )
+                  print(f"Saved Discord message ID {final_msg_id} to GitHub release {tag}.")
+              except Exception as exc:
+                  print(f"Warning: could not save Discord message ID to GitHub release ({exc}).")
+          PY
