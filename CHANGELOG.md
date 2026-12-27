@@ -1,5 +1,15 @@
 # Changelog
 
+## v2.9.2 (2026-12-27)
+
+### Rogue Dual Right Arcs & `BAIL OUT!` Escape Bar (`Classes\Rogue.lua`)
+- **Dual Concentric Right Arcs (Thin & Thick Modes)**: Replaced the unused inner racial arc with a dedicated inner **Spec Burst / Window Arc** (`burstArc`, toggleable in `Rogue HUD & Scheme`) paired with the outer **Upkeep Arc** (`buffArc`). Readout labels sit at opposite tips (outer bottom-right, inner top-right) so they never overlap.
+  - **Combat**: Outer `Slice and Dice` (amber refresh `< 3s`) • Inner `AR + BF` (when stacked), `Adrenaline Rush`, or `Blade Flurry` (with hybrid fallbacks).
+  - **Assassination**: Outer `Slice and Dice` (or `Envenom` fallback) • Inner `Venom`, `Envenom`, `Cold Blood`, or `Remorseless Attacks`.
+  - **Subtlety**: Outer `Slice and Dice` (or `Hemorrhage` / `Premeditation` fallback) • Inner `Death Mark`, `Ghostly Strike` 7s opener window, `Boot Knife`, or `Premeditation`.
+- **Combat-Safe Cast Timers & Test Mode**: Added combat-safe cast timers for *Envenom*, *Death Mark* / *Marked for Death*, *Hemorrhage*, and active racials, pushed *Death Mark* and *Hemorrhage* into the 5-row buff timer bars, and added live dual-arc simulation in `/jjh test`.
+- **Renamed Escape Bar**: Changed the low-health escape mini action bar header, Edit Mode label, and settings labels to **`BAIL OUT!`**.
+
 ## v2.7.0 (2026-12-25)
 
 Adds **Class #8: Rogue v2.0** (*Nightman's Rogue UI* parity + bespoke **Shadowsteel Twin Daggers, Night-Violet Stealth Mist & Venombite Edges** living artwork + additive crescent Slash Surges!).

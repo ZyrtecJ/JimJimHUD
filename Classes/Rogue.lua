@@ -158,6 +158,7 @@ local DEFAULT_RG_DB = {
     showOvercap     = true,
     overcapAt       = 90,
     showBuffArc     = true,
+    showBurstArc    = true,
     showAbilities   = true,
     showBadges      = true,
     showCooldowns   = true,
@@ -610,6 +611,19 @@ local function GetActiveTimer(auraName, castKey)
     local a = auraName and state.activeBuffs[auraName]
     if a and a.expires and a.expires > now and a.dur and a.dur > 0 then
         return a.expires - now, a.dur, a.icon, false
+    end
+    local ct = castKey and state.castTimers[castKey]
+    if ct and ct.endT > now and ct.dur > 0 then
+        return ct.endT - now, ct.dur, ct.icon, true
+    end
+    return 0, 0, nil, false
+end
+
+local function GetTargetTimer(debuffName, castKey)
+    local now = GetTime()
+    local d = debuffName and state.targetDebuffs[debuffName]
+    if d and d.expires and d.expires > now and d.dur and d.dur > 0 then
+        return d.expires - now, d.dur, d.icon, false
     end
     local ct = castKey and state.castTimers[castKey]
     if ct and ct.endT > now and ct.dur > 0 then
@@ -1226,17 +1240,19 @@ function RG:Init(parentAnchor)
     ocAnim:Play()
     self.overcapHost = ocHost
 
-    -- 3. Right Curved Buff Arc + Thin Inner Racial Arc
+    -- 3. Dual Right Curved Arcs (Outer: Core Upkeep • Inner: Spec Burst / Window)
     self.buffArc = AE:CreateCurvedArc(root, {
         name = "JimJimHUDRogueBuffArc",
         side = "RIGHT", radius = 155, thickness = 15, segments = 64,
         trackColor = { 0.05, 0.03, 0.09, 0.86 }, trimColor = pal.glow,
         fillColor = pal.combo, fillColorEnd = pal.accent,
     })
-    self.racialArc = AE:CreateCurvedArc(root, {
-        name = "JimJimHUDRogueRacialArc",
-        side = "RIGHT", radius = 136, thickness = 5, segments = 36,
-        showBackdrop = false, showSpark = false, fillColor = pal.accent,
+    self.burstArc = AE:CreateCurvedArc(root, {
+        name = "JimJimHUDRogueBurstArc",
+        side = "RIGHT", radius = 142, thickness = 5, segments = 52,
+        showBackdrop = true, showSpark = true,
+        trackColor = { 0.05, 0.03, 0.09, 0.34 }, trimColor = pal.glow,
+        fillColor = pal.accent,
     })
 
     -- 4. Secret-Safe 5-Segment Combo Points Bar (rg_combo)
@@ -1399,7 +1415,7 @@ function RG:Init(parentAnchor)
     local lowHpInner = CreateFrame("Frame", nil, lowHpHost)
     lowHpInner:SetAllPoints()
     local lhTxt = lowHpInner:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    lhTxt:SetPoint("TOP", 0, 0); lhTxt:SetTextColor(1, 0.18, 0.14); lhTxt:SetText("LOW HEALTH")
+    lhTxt:SetPoint("TOP", 0, 0); lhTxt:SetTextColor(1, 0.18, 0.14); lhTxt:SetText("BAIL OUT!")
     lowHpHost.escapes = {}
     for i, eDef in ipairs(ESCAPE_DEFS) do
         local et = CreateDaggerTile(lowHpInner, 30)
@@ -1480,7 +1496,7 @@ function RG:Init(parentAnchor)
         Reg("rg_cc",        ccFrame,      "CC Timers (Sap/Blind/...)", 230, -60, "rg_bars")
         Reg("rg_kick",      kickFrame,    "Kick Interrupt Alert",      0,   68, "rg_alerts")
         Reg("rg_feint",     feintHost,    "Feint / Vanish Prompt",   -228, -56, "rg_alerts")
-        Reg("rg_lowhp",     lowHpHost,    "Low Health & Escapes",      0,  -22, "rg_alerts")
+        Reg("rg_lowhp",     lowHpHost,    "BAIL OUT! (Escapes)",       0,  -22, "rg_alerts")
         Reg("rg_cues",      cueFrame,     "Combat Cues Banner",        0,  194, "rg_alerts")
         Reg("rg_stealth",   stealthFrame, "Stealth Detection Eye",     0,   22, "rg_alerts")
         Reg("rg_utility",   utilFrame,    "Poisons & Consumables",     0, -214, "rg_util")
@@ -1621,6 +1637,20 @@ function RG:Init(parentAnchor)
                 elseif nm == "Slice and Dice" then
                     local cp = (not state.cpSecret and state.cpKnown > 0) and math.min(5, state.cpKnown) or 3
                     SetCastTimer("snd", "Slice and Dice", 132306, 9 + 3 * cp, Pal().combo)
+                elseif nm == "Envenom" then
+                    local cp = (not state.cpSecret and state.cpKnown > 0) and math.min(5, state.cpKnown) or 5
+                    SetCastTimer("envenom", "Envenom", 132287, cp + 1, { 0.24, 0.90, 0.44 })
+                elseif nm == "Death Mark" or nm == "Marked for Death" then
+                    SetCastTimer("deathmark", "Death Mark", 136149, 6.0, { 0.72, 0.28, 0.96 })
+                    if HUD.RunReport then HUD.RunReport:RecordMetric("cdBurstUsed", 1) end
+                    TriggerSlashSurge({ 0.72, 0.28, 0.96 }, 1.0)
+                elseif nm == "Hemorrhage" then
+                    SetCastTimer("hemo", "Hemorrhage", 136168, 15.0, { 0.88, 0.30, 0.20 })
+                elseif state.racialByName and state.racialByName[nm] then
+                    local rDef = state.racialByName[nm]
+                    if rDef.dur and rDef.dur > 0 then
+                        SetCastTimer("racial", nm, rDef.icon, rDef.dur, rDef.color or Pal().accent)
+                    end
                 end
 
                 if FINISHERS[nm] then
@@ -1705,7 +1735,17 @@ function RG:ApplyLayout()
     self.energyArc:SetTrimColor(pal.glow[1], pal.glow[2], pal.glow[3], 0.72)
     self.buffArc:SetGeometry(R, 15); self.buffArc:SetShown(db.showBuffArc ~= false)
     self.buffArc:SetTrimColor(pal.glow[1], pal.glow[2], pal.glow[3], 0.72)
-    self.racialArc:SetGeometry(math.max(96, R - 19), 5)
+    local isThin = (not JimJimHUDDB or JimJimHUDDB.arcStyle ~= "thick")
+    local innerR = math.max(96, R - (isThin and 13 or 22))
+    local innerTh = isThin and 5.0 or 7.0
+    self.burstArc:SetGeometry(innerR, innerTh)
+    self.burstArc:SetTrimColor(pal.glow[1], pal.glow[2], pal.glow[3], 0.48)
+    self.burstArc:SetShown((db.showBuffArc ~= false) and (db.showBurstArc ~= false))
+    local topRad = math.rad(self.burstArc.topDeg or 42)
+    self.burstArc.valueText:ClearAllPoints()
+    self.burstArc.valueText:SetPoint("CENTER", self.burstArc, "CENTER", (innerR + 14) * math.cos(topRad) + 18, (innerR + 14) * math.sin(topRad) + 8)
+    self.burstArc.labelText:ClearAllPoints()
+    self.burstArc.labelText:SetPoint("TOP", self.burstArc.valueText, "BOTTOM", 0, -1)
     self.cpFrame:SetShown(db.showCombo ~= false)
     self.swFrame:SetShown(db.showSwing ~= false)
     self.abFrame:SetShown(db.showAbilities ~= false)
@@ -1749,7 +1789,12 @@ function RG:OnUpdate(elapsed)
     local venRem, venDur = GetActiveTimer("Venom", "venom")
     local bkRem, bkDur = GetActiveTimer("Boot Knife", "bootknife")
     local sndRem, sndDur = GetActiveTimer("Slice and Dice", "snd")
-    local envRem, envDur = GetActiveTimer("Envenom", nil)
+    local envRem, envDur = GetActiveTimer("Envenom", "envenom")
+    local dmRem, dmDur = GetTargetTimer("Death Mark", "deathmark")
+    local hemoRem, hemoDur = GetTargetTimer("Hemorrhage", "hemo")
+    local remRem = math.max(0, (state.remorseEnd or 0) - now)
+    local racTimer = state.castTimers["racial"]
+    local racRem = (racTimer and racTimer.endT > now) and (racTimer.endT - now) or 0
     local prRem, prDur = GetActiveTimer("Premeditation", "premed")
     local evRem, evDur = GetActiveTimer("Evasion", "evasion")
     local spRem, spDur = GetActiveTimer("Sprint", "sprint")
@@ -1812,33 +1857,21 @@ function RG:OnUpdate(elapsed)
         self.overcapHost:SetAlpha(0)
     end
 
-    -- 2. Right Buff Arc (AR > BF > GS > Venom > Envenom > Slice & Dice)
+    -- 2. Dual Right Arcs (Outer: Core Upkeep • Inner: Spec Burst / Window)
     if db.showBuffArc ~= false then
-        if arRem > 0 then
-            self.buffArc:SetColor(1.00, 0.88, 0.24)
-            self.buffArc:SetValue(math.min(1, arRem / math.max(0.1, arDur)))
-            self.buffArc.valueText:SetText(FormatShort(arRem))
-            self.buffArc.labelText:SetText("ADRENALINE")
-        elseif bfRem > 0 then
-            self.buffArc:SetColor(0.96, 0.34, 0.24)
-            self.buffArc:SetValue(math.min(1, bfRem / math.max(0.1, bfDur)))
-            self.buffArc.valueText:SetText(FormatShort(bfRem))
-            self.buffArc.labelText:SetText("BLADE FLURRY")
-        elseif gsRem > 0 then
-            self.buffArc:SetColor(pal.accent[1], pal.accent[2], pal.accent[3])
-            self.buffArc:SetValue(math.min(1, gsRem / 7.0))
-            self.buffArc.valueText:SetText(FormatShort(gsRem))
-            self.buffArc.labelText:SetText("GS WINDOW")
-        elseif venRem > 0 then
-            self.buffArc:SetColor(0.36, 0.90, 0.24)
-            self.buffArc:SetValue(math.min(1, venRem / math.max(0.1, venDur)))
-            self.buffArc.valueText:SetText(FormatShort(venRem))
-            self.buffArc.labelText:SetText("VENOM")
-        elseif envRem > 0 then
-            self.buffArc:SetColor(0.24, 0.90, 0.44)
-            self.buffArc:SetValue(math.min(1, envRem / math.max(0.1, envDur)))
-            self.buffArc.valueText:SetText(FormatShort(envRem))
-            self.buffArc.labelText:SetText("ENVENOM")
+        local outerShows = nil
+        if HUD.testMode then
+            local simRem = 18 - (now % 18)
+            local warn = (simRem < 3.0)
+            if warn then
+                self.buffArc:SetColor(1.00, 0.68, 0.14)
+            else
+                self.buffArc:SetColor(pal.combo[1], pal.combo[2], pal.combo[3])
+            end
+            self.buffArc:SetValue(math.min(1, simRem / 18.0))
+            self.buffArc.valueText:SetText(FormatShort(simRem))
+            self.buffArc.labelText:SetText(warn and "REFRESH SnD" or "SLICE & DICE")
+            outerShows = "snd"
         elseif sndRem > 0 then
             local warn = (sndRem < 3.0)
             if warn then
@@ -1849,8 +1882,133 @@ function RG:OnUpdate(elapsed)
             self.buffArc:SetValue(math.min(1, sndRem / math.max(0.1, sndDur)))
             self.buffArc.valueText:SetText(FormatShort(sndRem))
             self.buffArc.labelText:SetText(warn and "REFRESH SnD" or "SLICE & DICE")
+            outerShows = "snd"
+        elseif state.spec == "Assassination" and envRem > 0 then
+            self.buffArc:SetColor(0.24, 0.90, 0.44)
+            self.buffArc:SetValue(math.min(1, envRem / math.max(0.1, envDur)))
+            self.buffArc.valueText:SetText(FormatShort(envRem))
+            self.buffArc.labelText:SetText("ENVENOM")
+            outerShows = "envenom"
+        elseif state.spec == "Subtlety" and hemoRem > 0 then
+            self.buffArc:SetColor(0.88, 0.30, 0.20)
+            self.buffArc:SetValue(math.min(1, hemoRem / math.max(0.1, hemoDur)))
+            self.buffArc.valueText:SetText(FormatShort(hemoRem))
+            self.buffArc.labelText:SetText("HEMORRHAGE")
+            outerShows = "hemo"
+        elseif state.spec == "Subtlety" and prRem > 0 then
+            self.buffArc:SetColor(0.25, 0.80, 0.75)
+            self.buffArc:SetValue(math.min(1, prRem / math.max(0.1, prDur)))
+            self.buffArc.valueText:SetText(FormatShort(prRem))
+            self.buffArc.labelText:SetText("PREMED")
+            outerShows = "premed"
         else
             self.buffArc:SetValue(0); self.buffArc.valueText:SetText(""); self.buffArc.labelText:SetText("")
+        end
+
+        if db.showBurstArc ~= false then
+            local function SetBurst(pct, r, g, b, valTxt, lblTxt)
+                self.burstArc:SetColor(r, g, b)
+                self.burstArc:SetValue(pct)
+                self.burstArc.valueText:SetText(valTxt)
+                self.burstArc.labelText:SetText(lblTxt)
+            end
+
+            if HUD.testMode then
+                if state.spec == "Assassination" then
+                    local sim = 6.0 - (now % 6.0)
+                    SetBurst(sim / 6.0, 0.36, 0.90, 0.24, FormatShort(sim), "VENOM")
+                elseif state.spec == "Subtlety" then
+                    local sim = 6.0 - (now % 6.0)
+                    SetBurst(sim / 6.0, 0.72, 0.28, 0.96, FormatShort(sim), "DEATH MARK")
+                else
+                    local sim = 15.0 - (now % 15.0)
+                    if (math.floor(now / 15.0) % 2) == 0 then
+                        SetBurst(sim / 15.0, 0.96, 0.34, 0.24, FormatShort(sim), "BLADE FLURRY")
+                    else
+                        SetBurst(sim / 15.0, 1.00, 0.88, 0.24, FormatShort(sim), "ADRENALINE")
+                    end
+                end
+            elseif state.spec == "Assassination" then
+                if venRem > 0 then
+                    SetBurst(math.min(1, venRem / math.max(0.1, venDur)), 0.36, 0.90, 0.24, FormatShort(venRem), "VENOM")
+                elseif envRem > 0 and outerShows ~= "envenom" then
+                    SetBurst(math.min(1, envRem / math.max(0.1, envDur)), 0.24, 0.90, 0.44, FormatShort(envRem), "ENVENOM")
+                elseif state.coldBloodUp then
+                    SetBurst(1.0, 0.36, 0.88, 1.00, "CRIT", "COLD BLOOD")
+                elseif remRem > 0 then
+                    SetBurst(math.min(1, remRem / 20.0), 1.00, 0.62, 0.20, FormatShort(remRem), "REMORSELESS")
+                elseif arRem > 0 then
+                    SetBurst(math.min(1, arRem / math.max(0.1, arDur)), 1.00, 0.88, 0.24, FormatShort(arRem), "ADRENALINE")
+                elseif bfRem > 0 then
+                    SetBurst(math.min(1, bfRem / math.max(0.1, bfDur)), 0.96, 0.34, 0.24, FormatShort(bfRem), "BLADE FLURRY")
+                elseif gsRem > 0 then
+                    SetBurst(math.min(1, gsRem / 7.0), pal.accent[1], pal.accent[2], pal.accent[3], FormatShort(gsRem), "GS WINDOW")
+                elseif evRem > 0 then
+                    SetBurst(math.min(1, evRem / math.max(0.1, evDur)), 0.44, 0.78, 0.98, FormatShort(evRem), "EVASION")
+                elseif spRem > 0 then
+                    SetBurst(math.min(1, spRem / math.max(0.1, spDur)), 0.96, 0.72, 0.24, FormatShort(spRem), "SPRINT")
+                elseif racRem > 0 then
+                    local rc = racTimer.col or pal.accent
+                    SetBurst(math.min(1, racRem / math.max(0.1, racTimer.dur)), rc[1], rc[2], rc[3], FormatShort(racRem), racTimer.name:upper())
+                else
+                    self.burstArc:SetValue(0); self.burstArc.valueText:SetText(""); self.burstArc.labelText:SetText("")
+                end
+            elseif state.spec == "Subtlety" then
+                if dmRem > 0 then
+                    SetBurst(math.min(1, dmRem / math.max(0.1, dmDur)), 0.72, 0.28, 0.96, FormatShort(dmRem), "DEATH MARK")
+                elseif gsRem > 0 then
+                    SetBurst(math.min(1, gsRem / 7.0), pal.accent[1], pal.accent[2], pal.accent[3], FormatShort(gsRem), "GS WINDOW")
+                elseif bkRem > 0 then
+                    SetBurst(math.min(1, bkRem / math.max(0.1, bkDur)), 0.78, 0.80, 0.88, FormatShort(bkRem), "BOOT KNIFE")
+                elseif prRem > 0 and outerShows ~= "premed" then
+                    SetBurst(math.min(1, prRem / math.max(0.1, prDur)), 0.25, 0.80, 0.75, FormatShort(prRem), "PREMED")
+                elseif arRem > 0 then
+                    SetBurst(math.min(1, arRem / math.max(0.1, arDur)), 1.00, 0.88, 0.24, FormatShort(arRem), "ADRENALINE")
+                elseif bfRem > 0 then
+                    SetBurst(math.min(1, bfRem / math.max(0.1, bfDur)), 0.96, 0.34, 0.24, FormatShort(bfRem), "BLADE FLURRY")
+                elseif state.coldBloodUp then
+                    SetBurst(1.0, 0.36, 0.88, 1.00, "CRIT", "COLD BLOOD")
+                elseif venRem > 0 then
+                    SetBurst(math.min(1, venRem / math.max(0.1, venDur)), 0.36, 0.90, 0.24, FormatShort(venRem), "VENOM")
+                elseif evRem > 0 then
+                    SetBurst(math.min(1, evRem / math.max(0.1, evDur)), 0.44, 0.78, 0.98, FormatShort(evRem), "EVASION")
+                elseif spRem > 0 then
+                    SetBurst(math.min(1, spRem / math.max(0.1, spDur)), 0.96, 0.72, 0.24, FormatShort(spRem), "SPRINT")
+                elseif racRem > 0 then
+                    local rc = racTimer.col or pal.accent
+                    SetBurst(math.min(1, racRem / math.max(0.1, racTimer.dur)), rc[1], rc[2], rc[3], FormatShort(racRem), racTimer.name:upper())
+                else
+                    self.burstArc:SetValue(0); self.burstArc.valueText:SetText(""); self.burstArc.labelText:SetText("")
+                end
+            else
+                -- Combat (default)
+                if arRem > 0 and bfRem > 0 then
+                    local minRem = math.min(arRem, bfRem)
+                    local minDur = (arRem <= bfRem) and arDur or bfDur
+                    SetBurst(math.min(1, minRem / math.max(0.1, minDur)), 1.00, 0.68, 0.20, FormatShort(minRem), "AR + BF")
+                elseif arRem > 0 then
+                    SetBurst(math.min(1, arRem / math.max(0.1, arDur)), 1.00, 0.88, 0.24, FormatShort(arRem), "ADRENALINE")
+                elseif bfRem > 0 then
+                    SetBurst(math.min(1, bfRem / math.max(0.1, bfDur)), 0.96, 0.34, 0.24, FormatShort(bfRem), "BLADE FLURRY")
+                elseif gsRem > 0 then
+                    SetBurst(math.min(1, gsRem / 7.0), pal.accent[1], pal.accent[2], pal.accent[3], FormatShort(gsRem), "GS WINDOW")
+                elseif venRem > 0 then
+                    SetBurst(math.min(1, venRem / math.max(0.1, venDur)), 0.36, 0.90, 0.24, FormatShort(venRem), "VENOM")
+                elseif dmRem > 0 then
+                    SetBurst(math.min(1, dmRem / math.max(0.1, dmDur)), 0.72, 0.28, 0.96, FormatShort(dmRem), "DEATH MARK")
+                elseif state.coldBloodUp then
+                    SetBurst(1.0, 0.36, 0.88, 1.00, "CRIT", "COLD BLOOD")
+                elseif evRem > 0 then
+                    SetBurst(math.min(1, evRem / math.max(0.1, evDur)), 0.44, 0.78, 0.98, FormatShort(evRem), "EVASION")
+                elseif spRem > 0 then
+                    SetBurst(math.min(1, spRem / math.max(0.1, spDur)), 0.96, 0.72, 0.24, FormatShort(spRem), "SPRINT")
+                elseif racRem > 0 then
+                    local rc = racTimer.col or pal.accent
+                    SetBurst(math.min(1, racRem / math.max(0.1, racTimer.dur)), rc[1], rc[2], rc[3], FormatShort(racRem), racTimer.name:upper())
+                else
+                    self.burstArc:SetValue(0); self.burstArc.valueText:SetText(""); self.burstArc.labelText:SetText("")
+                end
+            end
         end
     end
 
@@ -2043,6 +2201,8 @@ function RG:OnUpdate(elapsed)
         end
         PushBar("Adrenaline Rush", 136206, arRem, arDur, { 1.00, 0.88, 0.24 })
         PushBar("Blade Flurry",    132350, bfRem, bfDur, { 0.96, 0.34, 0.24 })
+        PushBar("Death Mark",      136149, dmRem, dmDur, { 0.72, 0.28, 0.96 })
+        PushBar("Hemorrhage",      136168, hemoRem, hemoDur, { 0.88, 0.30, 0.20 })
         PushBar("Ghostly Strike",  136136, gsRem, 7.0,   pal.accent)
         PushBar("Venom",           132287, venRem, venDur, { 0.36, 0.90, 0.24 })
         PushBar("Boot Knife",      132320, bkRem, bkDur, { 0.78, 0.80, 0.88 })
@@ -2419,10 +2579,11 @@ function RG:BuildSidebarTabs(O)
             function() return ch.scheme or "nightman" end, function(v) ch.scheme = v; RG:ApplyLayout() end)
         O.CreateToggle(p, "Shadowsteel Daggers", "Edge-aligned daggers & slash surges.", 234, -26, 214, function() return db.showClassArt end, function(v) db.showClassArt = v; RG:ApplyLayout() end)
         O.CreateToggle(p, "Left Energy Arc", "Secret-safe curved Energy gauge.", 0, -56, 214, function() return db.showEnergyArc end, function(v) db.showEnergyArc = v; RG:ApplyLayout() end)
-        O.CreateToggle(p, "Right Buff Arc", "AR, BF, GS, Venom, Envenom & SnD.", 234, -56, 214, function() return db.showBuffArc end, function(v) db.showBuffArc = v; RG:ApplyLayout() end)
-        O.CreateToggle(p, "Energy Overcap pulse", "Pulses gold when Energy nears full.", 0, -86, 214, function() return db.showOvercap end, function(v) db.showOvercap = v end)
-        O.CreateSlider(p, "Overcap threshold %", 234, -84, 214, 75, 98, 1, "%d%%", function() return db.overcapAt or 90 end, function(v) db.overcapAt = v; state.capCurveAt = nil end)
-        O.CreateActionButton(p, "Test Slash Surge", 0, -132, 148, 24, function() TriggerSlashSurge(Pal().glow, 1.05) end)
+        O.CreateToggle(p, "Right Buff Arc", "Outer right arc: SnD / spec upkeep.", 234, -56, 214, function() return db.showBuffArc end, function(v) db.showBuffArc = v; RG:ApplyLayout() end)
+        O.CreateToggle(p, "Inner Burst / Spec Arc", "Inner right arc: BF/AR, Venom/Envenom, DM/GS.", 0, -84, 240, function() return db.showBurstArc ~= false end, function(v) db.showBurstArc = v; RG:ApplyLayout() end)
+        O.CreateToggle(p, "Energy Overcap pulse", "Pulses gold when Energy nears full.", 0, -114, 214, function() return db.showOvercap end, function(v) db.showOvercap = v end)
+        O.CreateSlider(p, "Overcap threshold %", 234, -112, 214, 75, 98, 1, "%d%%", function() return db.overcapAt or 90 end, function(v) db.overcapAt = v; state.capCurveAt = nil end)
+        O.CreateActionButton(p, "Test Slash Surge", 0, -160, 148, 24, function() TriggerSlashSurge(Pal().glow, 1.05) end)
     end)
 
     O.AddTab("rg_ab", "Abilities & Badges", "Interface\\Icons\\INV_Sword_36", function(p)
@@ -2451,11 +2612,11 @@ function RG:BuildSidebarTabs(O)
         O.CreateToggle(p, "Announce Kick in group", "Posts interrupted spell to party/raid.", 234, -26, 214, function() return db.announceKick end, function(v) db.announceKick = v end)
         O.CreateToggle(p, "Feint / Vanish prompt", "Warns before pulling threat off tank.", 0, -54, 214, function() return db.showFeint end, function(v) db.showFeint = v end)
         O.CreateToggle(p, "Stealth detection eye", "Safe/Close/Danger eye while stealthed.", 234, -54, 214, function() return db.showStealthEye end, function(v) db.showStealthEye = v end)
-        O.CreateToggle(p, "Low Health + escapes", "Shows Vanish/Evasion/Gouge/Sprint/Blind.", 0, -82, 214, function() return db.showLowHealth end, function(v) db.showLowHealth = v end)
-        O.CreateSlider(p, "Low Health %", 234, -80, 214, 15, 60, 5, "%d%%", function() return db.lowHealthAt or 35 end, function(v) db.lowHealthAt = v; state.lowHpCurveAt = nil end)
+        O.CreateToggle(p, "BAIL OUT! escape bar", "Shows Vanish/Evasion/Gouge/Sprint/Blind.", 0, -82, 214, function() return db.showLowHealth end, function(v) db.showLowHealth = v end)
+        O.CreateSlider(p, "BAIL OUT! HP %", 234, -80, 214, 15, 60, 5, "%d%%", function() return db.lowHealthAt or 35 end, function(v) db.lowHealthAt = v; state.lowHpCurveAt = nil end)
         O.CreateToggle(p, "Combat cues banner", "Behind, range, Expose, Sap broke, Immune.", 0, -120, 260, function() return db.showCues end, function(v) db.showCues = v; RG:ApplyLayout() end)
         O.CreateActionButton(p, "Preview Kick", 0, -158, 106, 24, function() state.kickPreview = not state.kickPreview; HUD:WakeUpdate() end)
-        O.CreateActionButton(p, "Preview Low HP", 112, -158, 106, 24, function() state.lowHpPreview = not state.lowHpPreview; HUD:WakeUpdate() end)
+        O.CreateActionButton(p, "Preview Bail Out", 112, -158, 106, 24, function() state.lowHpPreview = not state.lowHpPreview; HUD:WakeUpdate() end)
         O.CreateActionButton(p, "Preview Feint", 224, -158, 106, 24, function() state.feintPreview = not state.feintPreview; HUD:WakeUpdate() end)
         O.CreateActionButton(p, "Preview Eye", 336, -158, 106, 24, function() state.stealthPreview = not state.stealthPreview; HUD:WakeUpdate() end)
     end)
@@ -2481,7 +2642,7 @@ function RG:BuildSidebarTabs(O)
 end
 
 function RG:PrintDebug()
-    HUD:Print(string.format("Rogue v2.7.1: Spec=%s Scheme=%s CP=%d(secret=%s) MH=%s(%dch) OH=%s(%dch) CC=%d Eye=%s",
+    HUD:Print(string.format("Rogue v2.9.2: Spec=%s Scheme=%s CP=%d(secret=%s) MH=%s(%dch) OH=%s(%dch) CC=%d Eye=%s",
         tostring(state.spec), tostring(GetCharDB().scheme), state.cpKnown, tostring(state.cpSecret),
         tostring(state.mhPoison), state.mhCharges, tostring(state.ohPoison), state.ohCharges,
         #state.ccActive, tostring(state.stealthLevel)))
