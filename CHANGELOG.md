@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.9.5 (2026-12-27)
+
+### Paladin Soaring Avenging Wrath Light Wings (`Media\Paladin\` + `Classes\Paladin.lua`)
+- Replaced the procedural Paladin wings with soaring hand-painted **Avenging Wrath Light Wings** (`PaladinWingLeft.tga` / `PaladinWingRight.tga`): luminous golden-white arched wing crests, cascading feathered blades, crisp golden motes, and soft inner shoulder feathering tucked cleanly outside the thin gold HUD arcs (`0.78` scale, `±122px` anchor).
+- Upgraded `Classes\Paladin.lua` to a **2-layer architecture**: base wings keep their true painted luminous colors while a dedicated additive **Seal / Proc Flare** layer (`PaladinWingFlareLeft.tga` / `PaladinWingFlareRight.tga`, `ADD` blend) breathes warm gold and expands outward tinted by your active Seal or Holy Shield flare.
+
 ## v2.9.4 (2026-12-27)
 
 ### Shaman Hand-Painted Stormcaller Crest Art (`Media\Shaman\` + `Classes\Shaman.lua`)

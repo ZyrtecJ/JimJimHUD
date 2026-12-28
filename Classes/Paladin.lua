@@ -551,14 +551,28 @@ function P:Init(anchor)
     self.root = CreateFrame("Frame", "JimJimHUDPaladinFrame", anchor)
     self.root:SetAllPoints(anchor)
 
-    -- 0. Edge-Aligned Angel Wings & Celestial Proc-Flare Layer (KEPT!)
+    -- 0. Edge-Aligned Soaring Avenging Wrath Wings + Additive Celestial Proc-Flare Layer
+    local wingFlareL = self.root:CreateTexture(nil, "BACKGROUND", nil, -6)
+    wingFlareL:SetTexture(HUD.MEDIA_PATH .. "Paladin\\PaladinWingFlareLeft")
+    wingFlareL:SetBlendMode("ADD")
+    wingFlareL:SetAlpha(0)
+    self.wingFlareLeft = wingFlareL
+
+    local wingFlareR = self.root:CreateTexture(nil, "BACKGROUND", nil, -6)
+    wingFlareR:SetTexture(HUD.MEDIA_PATH .. "Paladin\\PaladinWingFlareRight")
+    wingFlareR:SetBlendMode("ADD")
+    wingFlareR:SetAlpha(0)
+    self.wingFlareRight = wingFlareR
+
     local wingL = self.root:CreateTexture(nil, "BACKGROUND", nil, -4)
     wingL:SetTexture(HUD.MEDIA_PATH .. "Paladin\\PaladinWingLeft")
+    wingL:SetVertexColor(1, 1, 1)
     wingL:SetAlpha(0)
     self.wingLeft = wingL
 
     local wingR = self.root:CreateTexture(nil, "BACKGROUND", nil, -4)
     wingR:SetTexture(HUD.MEDIA_PATH .. "Paladin\\PaladinWingRight")
+    wingR:SetVertexColor(1, 1, 1)
     wingR:SetAlpha(0)
     self.wingRight = wingR
 
@@ -884,15 +898,18 @@ function P:ApplyLayout()
     self.howFrame.glow:SetSize(hwSz * 2.0, hwSz * 2.0)
     EM:ApplyElementPosition("how")
 
-    -- Angel Wings geometry (edge-aligned outside 148px sleek arc, zero interior bleed!)
+    -- Soaring Avenging Wrath Wings geometry (framed cleanly outside 148px sleek arc)
     local artOn = (JimJimHUDDB.showClassDesign ~= false) and (db.showClassArt ~= false)
     if artOn then
         local sc = (148 * ((db.timerSize or 100) / 100)) / 155.0
-        local aw, ah, off = 256 * sc, 512 * sc, 105 * sc
+        local aw, ah, off = 256 * 0.78 * sc, 512 * 0.78 * sc, 122 * sc
         self.wingLeft:SetSize(aw, ah); self.wingLeft:ClearAllPoints(); self.wingLeft:SetPoint("RIGHT", self.root, "CENTER", -off, 0); self.wingLeft:Show()
         self.wingRight:SetSize(aw, ah); self.wingRight:ClearAllPoints(); self.wingRight:SetPoint("LEFT", self.root, "CENTER", off, 0); self.wingRight:Show()
+        self.wingFlareLeft:SetSize(aw, ah); self.wingFlareLeft:ClearAllPoints(); self.wingFlareLeft:SetPoint("RIGHT", self.root, "CENTER", -off, 0); self.wingFlareLeft:Show()
+        self.wingFlareRight:SetSize(aw, ah); self.wingFlareRight:ClearAllPoints(); self.wingFlareRight:SetPoint("LEFT", self.root, "CENTER", off, 0); self.wingFlareRight:Show()
     else
         self.wingLeft:Hide(); self.wingRight:Hide()
+        self.wingFlareLeft:Hide(); self.wingFlareRight:Hide()
     end
 
     self:UpdateReminders()
@@ -1245,29 +1262,45 @@ function P:OnUpdate(elapsed)
     self.howFrame.glow:SetShown(hwShow and db.howGlow)
     if hwShow then anyVisual = true end
 
-    -- 5. Angel Wings Celestial Breathing & Proc-Flare Animations (KEPT!)
-    if self.wingLeft and self.wingRight and (JimJimHUDDB.showClassDesign ~= false) and (db.showClassArt ~= false) then
+    -- 5. Soaring Avenging Wrath Wings & 2-Layer Additive Proc-Flare Animations
+    if self.wingLeft and self.wingRight and self.wingFlareLeft and self.wingFlareRight
+        and (JimJimHUDDB.showClassDesign ~= false) and (db.showClassArt ~= false) then
+        local sc = (148 * ((db.timerSize or 100) / 100)) / 155.0
+        local aw, ah, off = 256 * 0.78 * sc, 512 * 0.78 * sc, 122 * sc
         local dAlpha = (JimJimHUDDB and JimJimHUDDB.designAlpha) or 0.90
+        state.wingBreathPhase = state.wingBreathPhase + elapsed * 2.2
+        local w = 0.5 + 0.5 * math.sin(state.wingBreathPhase)
+
+        local baseA = (HUD.inCombat or HUD.testMode or state.editShown) and 0.90 or (anyVisual and 0.65 or 0.38)
+        self.wingLeft:SetVertexColor(1, 1, 1)
+        self.wingRight:SetVertexColor(1, 1, 1)
+        self.wingLeft:SetAlpha(math.min(1, (baseA + 0.10 * w) * dAlpha))
+        self.wingRight:SetAlpha(math.min(1, (baseA + 0.10 * w) * dAlpha))
+
         local fElapsed = now - (state.wingFlareStart or 0)
         if state.wingFlareStart > 0 and fElapsed >= 0 and fElapsed < state.wingFlareDur then
             local p = fElapsed / state.wingFlareDur
+            local exp = 1.0 + 0.12 * p
+            local drift = 10 * p * sc
             local burst = (1.0 - p) * 0.95 * dAlpha
             local fc = state.wingFlareColor
-            self.wingLeft:SetVertexColor(fc[1], fc[2], fc[3])
-            self.wingRight:SetVertexColor(fc[1], fc[2], fc[3])
-            self.wingLeft:SetAlpha(math.max(anyVisual and 0.55 * dAlpha or 0, burst))
-            self.wingRight:SetAlpha(math.max(anyVisual and 0.55 * dAlpha or 0, burst))
-        elseif anyVisual or HUD.inCombat then
-            state.wingBreathPhase = state.wingBreathPhase + elapsed * 2.2
-            local w = 0.5 + 0.5 * math.sin(state.wingBreathPhase)
-            local a = (HUD.inCombat and (0.58 + 0.24 * w) or (0.28 + 0.14 * w)) * dAlpha
-            self.wingLeft:SetVertexColor(1.0, 0.92, 0.52)
-            self.wingRight:SetVertexColor(1.0, 0.92, 0.52)
-            self.wingLeft:SetAlpha(a)
-            self.wingRight:SetAlpha(a)
+            self.wingFlareLeft:SetSize(aw * exp, ah * exp); self.wingFlareLeft:ClearAllPoints(); self.wingFlareLeft:SetPoint("RIGHT", self.root, "CENTER", -off - drift, 0)
+            self.wingFlareRight:SetSize(aw * exp, ah * exp); self.wingFlareRight:ClearAllPoints(); self.wingFlareRight:SetPoint("LEFT", self.root, "CENTER", off + drift, 0)
+            self.wingFlareLeft:SetVertexColor(fc[1], fc[2], fc[3])
+            self.wingFlareRight:SetVertexColor(fc[1], fc[2], fc[3])
+            self.wingFlareLeft:SetAlpha(burst)
+            self.wingFlareRight:SetAlpha(burst)
+        elseif HUD.inCombat or anyVisual or HUD.testMode then
+            self.wingFlareLeft:SetSize(aw, ah); self.wingFlareLeft:ClearAllPoints(); self.wingFlareLeft:SetPoint("RIGHT", self.root, "CENTER", -off, 0)
+            self.wingFlareRight:SetSize(aw, ah); self.wingFlareRight:ClearAllPoints(); self.wingFlareRight:SetPoint("LEFT", self.root, "CENTER", off, 0)
+            self.wingFlareLeft:SetVertexColor(1.0, 0.88, 0.42)
+            self.wingFlareRight:SetVertexColor(1.0, 0.88, 0.42)
+            local glowA = (0.20 + 0.24 * w) * dAlpha
+            self.wingFlareLeft:SetAlpha(glowA)
+            self.wingFlareRight:SetAlpha(glowA)
         else
-            self.wingLeft:SetAlpha(0)
-            self.wingRight:SetAlpha(0)
+            self.wingFlareLeft:SetAlpha(0)
+            self.wingFlareRight:SetAlpha(0)
         end
     end
 end
