@@ -1000,9 +1000,9 @@ function H:OnUpdate(elapsed)
         local dAlpha = (JimJimHUDDB and JimJimHUDDB.designAlpha) or 0.90
         state.pulsePhase = state.pulsePhase + elapsed * 2.5
         local breathe = 0.5 + 0.5 * math.sin(state.pulsePhase * 0.7)
-        local baseA = HUD.inCombat and 0.88 or 0.36
-        self.artLeft:SetAlpha(math.min(1, (baseA + 0.12 * breathe) * dAlpha))
-        self.artRight:SetAlpha(math.min(1, (baseA + 0.12 * breathe) * dAlpha))
+        local baseA = (HUD.inCombat or HUD.testMode or state.editShown) and 0.90 or 0.42
+        self.artLeft:SetAlpha(math.min(1, (baseA + 0.10 * breathe) * dAlpha))
+        self.artRight:SetAlpha(math.min(1, (baseA + 0.10 * breathe) * dAlpha))
         local pAge = now - (state.surgeStart or 0)
         if state.surgeStart > 0 and pAge >= 0 and pAge < state.surgeDur then
             local p = pAge / state.surgeDur
@@ -1102,7 +1102,7 @@ function H:BuildSidebarTabs(O)
         O.CreateSectionHeader(p, "Arcs, Artwork & Dual Swing Bars", 0, -4, 452)
         O.CreateToggle(p, "Left Mana Arc", "Secret-safe curved Mana gauge.", 0, -26, 214, function() return db.showManaArc end, function(v) db.showManaArc = v; H:ApplyLayout() end)
         O.CreateToggle(p, "Right Auto/Cast Arc", "Auto Shot, Casts & Feign Death.", 234, -26, 214, function() return db.showAutoArc end, function(v) db.showAutoArc = v; H:ApplyLayout() end)
-        O.CreateToggle(p, "Wildwood Bow artwork", "Edge-aligned bow limbs & fletching.", 0, -54, 214, function() return db.showClassArt end, function(v) db.showClassArt = v; H:ApplyLayout() end)
+        O.CreateToggle(p, "Stalker's Crest & Surge art", "Toggle Stalker's Crest bow art & shot surges.", 0, -54, 214, function() return db.showClassArt end, function(v) db.showClassArt = v; H:ApplyLayout() end)
         O.CreateToggle(p, "Dual swing timer bars", "Ranged Auto Shot (0.5s clip) + Melee.", 234, -54, 214, function() return db.showSwingBars end, function(v) db.showSwingBars = v; H:ApplyLayout() end)
         O.CreateActionButton(p, "Preview Swing Bars", 0, -90, 150, 24, function() state.swingPreview = not state.swingPreview; HUD:WakeUpdate() end)
         O.CreateActionButton(p, "Test Arrow Surge", 160, -90, 140, 24, function() TriggerSurge(THEME.gold, 1.05) end)

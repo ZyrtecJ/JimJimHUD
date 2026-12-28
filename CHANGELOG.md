@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.9.6 (2026-12-27)
+
+### Hunter Hand-Painted Stalker's Crest Art (`Media\Hunter\` + `Classes\Hunter.lua`)
+- Replaced the procedural Hunter edge textures with hand-painted classic Blizzard-style **Stalker's Crest** ornaments (`HunterWildLeft.tga` / `HunterWildRight.tga`): seasoned dark yew wood & gunmetal ranger plate, stitched leather & antiqued bronze trim, inlaid glowing emerald ranger runes, sharp broadhead steel tips, and a recurve bow & crossed-arrows shield crest fitted to the thin curved HUD arcs.
+- Built a silhouette-matched grayscale additive **Arrow-Flight / Rapid Fire Surge Glow** layer (`HunterSurgeLeft.tga` / `HunterSurgeRight.tga`) so shot surges, Bestial Wrath, and Dead Zone alerts hug the new crest cleanly.
+- Brightened the Stalker's Crest during `/jjh test` and Edit Mode out of combat (`0.90` base alpha vs `0.42` idle OOC) and updated the toggle label to **Stalker's Crest & Surge art**.
+
 ## v2.9.5 (2026-12-27)
 
 ### Paladin Soaring Avenging Wrath Light Wings (`Media\Paladin\` + `Classes\Paladin.lua`)
