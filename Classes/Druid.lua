@@ -42,6 +42,18 @@ local FORM_THEMES = {
     flight  = { label = "FLIGHT",  power = 0, pLabel = "MANA",   art = { 0.26, 0.88, 0.90 }, fill = { 0.22, 0.60, 0.96 }, fillEnd = { 0.42, 0.90, 0.92 }, accent = { 0.30, 0.90, 0.92 } },
 }
 
+local FORM_ART_FILES = {
+    caster  = { l = "Druid\\DruidNatureLeft",  r = "Druid\\DruidNatureRight",  sl = "Druid\\DruidSurgeLeft",        sr = "Druid\\DruidSurgeRight" },
+    tree    = { l = "Druid\\DruidNatureLeft",  r = "Druid\\DruidNatureRight",  sl = "Druid\\DruidSurgeLeft",        sr = "Druid\\DruidSurgeRight" },
+    cat     = { l = "Druid\\DruidCatLeft",     r = "Druid\\DruidCatRight",     sl = "Druid\\DruidCatSurgeLeft",     sr = "Druid\\DruidCatSurgeRight" },
+    bear    = { l = "Druid\\DruidBearLeft",    r = "Druid\\DruidBearRight",    sl = "Druid\\DruidBearSurgeLeft",    sr = "Druid\\DruidBearSurgeRight" },
+    moonkin = { l = "Druid\\DruidMoonkinLeft", r = "Druid\\DruidMoonkinRight", sl = "Druid\\DruidMoonkinSurgeLeft", sr = "Druid\\DruidMoonkinSurgeRight" },
+    travel  = { l = "Druid\\DruidTravelLeft",  r = "Druid\\DruidTravelRight",  sl = "Druid\\DruidTravelSurgeLeft",  sr = "Druid\\DruidTravelSurgeRight" },
+    flight  = { l = "Druid\\DruidTravelLeft",  r = "Druid\\DruidTravelRight",  sl = "Druid\\DruidTravelSurgeLeft",  sr = "Druid\\DruidTravelSurgeRight" },
+    aquatic = { l = "Druid\\DruidAquaticLeft", r = "Druid\\DruidAquaticRight", sl = "Druid\\DruidAquaticSurgeLeft", sr = "Druid\\DruidAquaticSurgeRight" },
+}
+local TEST_FORM_CYCLE = { "caster", "cat", "bear", "moonkin", "travel", "aquatic" }
+
 -- =========================================================================
 -- Verified WoW Forever & Classic Druid Constants
 -- =========================================================================
@@ -158,6 +170,7 @@ local GIFT_REAGENTS = { "Wild Thornroot", "Wild Berries" }
 
 local DEFAULT_DR_DB = {
     showClassArt    = true,
+    artFormOverride = "auto",
     showResArc      = true,
     showBuffArc     = true,
     showManaReserve = true,
@@ -235,6 +248,8 @@ local state = {
     knownForms = {},
     racialByName = nil,
     surgeStart = 0, surgeDur = 1.0, surgeColor = FORM_THEMES.caster.art,
+    activeArtForm = nil,
+    testArtForm = nil,
     pulsePhase = 0,
     editShown = false,
     stealthPreview = false,
@@ -826,6 +841,18 @@ function DR:Init(parentAnchor)
     self.surgeRight:SetTexture(HUD.MEDIA_PATH .. "Druid\\DruidSurgeRight")
     self.surgeRight:SetBlendMode("ADD"); self.surgeRight:SetAlpha(0)
 
+    -- Pre-warm all 6 form textures into GPU memory for zero-lag instant shapeshift swaps
+    self._preloadTex = {}
+    for _, fk in ipairs(TEST_FORM_CYCLE) do
+        local af = FORM_ART_FILES[fk]
+        for _, p in ipairs({ af.l, af.r, af.sl, af.sr }) do
+            local t = root:CreateTexture(nil, "BACKGROUND", nil, -8)
+            t:SetSize(1, 1); t:SetPoint("CENTER"); t:SetAlpha(0)
+            t:SetTexture(HUD.MEDIA_PATH .. p)
+            self._preloadTex[#self._preloadTex + 1] = t
+        end
+    end
+
     -- 2. Left Curved Form-Reactive Resource Arc (Secret-Safe!) + Cat Energy Overcap Host
     local th = Theme()
     self.resArc = AE:CreateCurvedArc(root, {
@@ -842,7 +869,7 @@ function DR:Init(parentAnchor)
     ocHost:SetAlpha(0)
     local ocGlow = ocHost:CreateTexture(nil, "BACKGROUND", nil, -2)
     ocGlow:SetAllPoints()
-    ocGlow:SetTexture(HUD.MEDIA_PATH .. "Druid\\DruidSurgeLeft")
+    ocGlow:SetTexture(HUD.MEDIA_PATH .. "Druid\\DruidCatSurgeLeft")
     ocGlow:SetBlendMode("ADD")
     ocGlow:SetVertexColor(1.0, 0.84, 0.18, 0.85)
     local ocAnim = ocGlow:CreateAnimationGroup()
@@ -1189,6 +1216,33 @@ function DR:Init(parentAnchor)
     self:RefreshSecureButtons(true)
 end
 
+local function ResolveArtForm()
+    local ov = GetDB().artFormOverride or "auto"
+    if ov ~= "auto" and FORM_ART_FILES[ov] then return ov end
+    if HUD.testMode and state.testArtForm and FORM_ART_FILES[state.testArtForm] then
+        return state.testArtForm
+    end
+    return FORM_ART_FILES[state.form] and state.form or "caster"
+end
+
+function DR:SyncArtTextures(force)
+    if not self.artLeft then return end
+    local fk = ResolveArtForm()
+    if force or fk ~= state.activeArtForm then
+        local prev = state.activeArtForm
+        state.activeArtForm = fk
+        local af = FORM_ART_FILES[fk] or FORM_ART_FILES.caster
+        self.artLeft:SetTexture(HUD.MEDIA_PATH .. af.l)
+        self.artRight:SetTexture(HUD.MEDIA_PATH .. af.r)
+        self.surgeLeft:SetTexture(HUD.MEDIA_PATH .. af.sl)
+        self.surgeRight:SetTexture(HUD.MEDIA_PATH .. af.sr)
+        if prev ~= nil and prev ~= fk then
+            local ft = FORM_THEMES[fk] or Theme()
+            TriggerSurge(ft.art, 0.78)
+        end
+    end
+end
+
 function DR:ApplyLayout()
     if not self.root then return end
     local db = GetDB()
@@ -1200,12 +1254,13 @@ function DR:ApplyLayout()
     self.artLeft:SetShown(showArt); self.artRight:SetShown(showArt)
     self.surgeLeft:SetShown(showArt); self.surgeRight:SetShown(showArt)
     if showArt then
+        self:SyncArtTextures(true)
         self.artLeft:SetSize(256 * sc, 512 * sc); self.artLeft:ClearAllPoints(); self.artLeft:SetPoint("RIGHT", self.root, "CENTER", -off, 0)
         self.artRight:SetSize(256 * sc, 512 * sc); self.artRight:ClearAllPoints(); self.artRight:SetPoint("LEFT", self.root, "CENTER", off, 0)
         self.surgeLeft:SetSize(256 * sc, 512 * sc); self.surgeLeft:ClearAllPoints(); self.surgeLeft:SetPoint("RIGHT", self.root, "CENTER", -off, 0)
         self.surgeRight:SetSize(256 * sc, 512 * sc); self.surgeRight:ClearAllPoints(); self.surgeRight:SetPoint("LEFT", self.root, "CENTER", off, 0)
-        self.artLeft:SetVertexColor(th.art[1], th.art[2], th.art[3])
-        self.artRight:SetVertexColor(th.art[1], th.art[2], th.art[3])
+        self.artLeft:SetVertexColor(1, 1, 1)
+        self.artRight:SetVertexColor(1, 1, 1)
     end
     self.overcapHost:SetSize(256 * sc, 512 * sc)
     self.overcapHost:ClearAllPoints(); self.overcapHost:SetPoint("RIGHT", self.root, "CENTER", -off, 0)
@@ -1651,17 +1706,20 @@ function DR:OnUpdate(elapsed)
         self:RefreshSecureButtons(false)
     end
 
-    -- 16. Living Nature Art + Surges + Bear High-Rage Simmer
+    -- 16. Living Form-Adaptive Art + Surges + Bear High-Rage Simmer
     if (JimJimHUDDB.showClassDesign ~= false) and (db.showClassArt ~= false) then
+        self:SyncArtTextures(false)
         local R = JimJimHUDDB.arcRadius or 155
         local sc = R / 155.0
         local off = 105 * sc
         local dAlpha = (JimJimHUDDB and JimJimHUDDB.designAlpha) or 0.90
         state.pulsePhase = state.pulsePhase + elapsed * 2.4
         local breathe = 0.5 + 0.5 * math.sin(state.pulsePhase * 0.7)
-        local baseA = HUD.inCombat and 0.88 or 0.38
-        self.artLeft:SetAlpha(math.min(1, (baseA + 0.12 * breathe) * dAlpha))
-        self.artRight:SetAlpha(math.min(1, (baseA + 0.12 * breathe) * dAlpha))
+        local baseA = (HUD.inCombat or HUD.testMode or state.editShown) and 0.90 or 0.40
+        self.artLeft:SetVertexColor(1, 1, 1)
+        self.artRight:SetVertexColor(1, 1, 1)
+        self.artLeft:SetAlpha(math.min(1, (baseA + 0.10 * breathe) * dAlpha))
+        self.artRight:SetAlpha(math.min(1, (baseA + 0.10 * breathe) * dAlpha))
         local pAge = now - (state.surgeStart or 0)
         if state.surgeStart > 0 and pAge >= 0 and pAge < state.surgeDur then
             local p = pAge / state.surgeDur
@@ -1674,14 +1732,20 @@ function DR:OnUpdate(elapsed)
             self.surgeRight:SetSize(256 * sc * exp, 512 * sc * exp); self.surgeRight:ClearAllPoints(); self.surgeRight:SetPoint("LEFT", self.root, "CENTER", off + drift, 0)
             self.surgeRight:SetVertexColor(pc[1], pc[2], pc[3]); self.surgeRight:SetAlpha(a)
         elseif state.form == "bear" and (not state.powerSecret) and rageVal >= 75 then
+            self.surgeLeft:SetSize(256 * sc, 512 * sc); self.surgeLeft:ClearAllPoints(); self.surgeLeft:SetPoint("RIGHT", self.root, "CENTER", -off, 0)
+            self.surgeRight:SetSize(256 * sc, 512 * sc); self.surgeRight:ClearAllPoints(); self.surgeRight:SetPoint("LEFT", self.root, "CENTER", off, 0)
             local f = 0.32 + 0.28 * math.abs(math.sin(now * 6))
             self.surgeLeft:SetVertexColor(0.98, 0.22, 0.14); self.surgeLeft:SetAlpha(f * dAlpha)
             self.surgeRight:SetVertexColor(0.98, 0.22, 0.14); self.surgeRight:SetAlpha(f * dAlpha)
         elseif state.eclipseUp then
+            self.surgeLeft:SetSize(256 * sc, 512 * sc); self.surgeLeft:ClearAllPoints(); self.surgeLeft:SetPoint("RIGHT", self.root, "CENTER", -off, 0)
+            self.surgeRight:SetSize(256 * sc, 512 * sc); self.surgeRight:ClearAllPoints(); self.surgeRight:SetPoint("LEFT", self.root, "CENTER", off, 0)
             local f = 0.30 + 0.24 * math.abs(math.sin(now * 4.5))
             self.surgeLeft:SetVertexColor(0.54, 0.78, 1.00); self.surgeLeft:SetAlpha(f * dAlpha)
             self.surgeRight:SetVertexColor(0.54, 0.78, 1.00); self.surgeRight:SetAlpha(f * dAlpha)
         elseif state.form == "cat" and (not state.cpSecret) and state.cpKnown >= (db.finisherCP or 5) then
+            self.surgeLeft:SetSize(256 * sc, 512 * sc); self.surgeLeft:ClearAllPoints(); self.surgeLeft:SetPoint("RIGHT", self.root, "CENTER", -off, 0)
+            self.surgeRight:SetSize(256 * sc, 512 * sc); self.surgeRight:ClearAllPoints(); self.surgeRight:SetPoint("LEFT", self.root, "CENTER", off, 0)
             local f = 0.28 + 0.24 * math.abs(math.sin(now * 6))
             self.surgeLeft:SetVertexColor(1.00, 0.34, 0.20); self.surgeLeft:SetAlpha(f * dAlpha)
             self.surgeRight:SetVertexColor(1.00, 0.34, 0.20); self.surgeRight:SetAlpha(f * dAlpha)
@@ -1692,7 +1756,10 @@ function DR:OnUpdate(elapsed)
 end
 
 function DR:UpdateTestMode(t, elapsed)
-    if (t % 2.8) < elapsed then TriggerSurge(Theme().art, 1.0) end
+    if (t % 2.8) < elapsed then
+        state.testArtForm = TEST_FORM_CYCLE[(math.floor(t / 2.8) % #TEST_FORM_CYCLE) + 1]
+        TriggerSurge((FORM_THEMES[state.testArtForm] or Theme()).art, 1.0)
+    end
     self:OnUpdate(elapsed)
 end
 
@@ -1768,7 +1835,11 @@ end
 function DR:OnSpecChanged() state.spec = SD.GetEffectiveSpec(); RefreshKnownSpells(); self:ApplyLayout() end
 function DR:OnSpellsOrTalentsChanged() state.spec = SD.GetEffectiveSpec(); RefreshKnownSpells(); self:ApplyLayout() end
 function DR:OnTestModeChanged(on)
-    if not on then state.stealthPreview = false; state.bashPreview = false; state.lowHpPreview = false; state.eclipsePreview = false end
+    if not on then
+        state.stealthPreview = false; state.bashPreview = false; state.lowHpPreview = false; state.eclipsePreview = false
+        state.testArtForm = nil
+        self:SyncArtTextures(true)
+    end
     self:RefreshSecureButtons(true)
 end
 
@@ -1796,12 +1867,25 @@ end
 function DR:BuildSidebarTabs(O)
     local db = GetDB()
     O.AddTab("dr_core", "Druid HUD & Forms", "Interface\\Icons\\Ability_Druid_TravelForm", function(p)
-        O.CreateSectionHeader(p, "Form-Reactive Arcs & Living Nature Art", 0, -4, 452)
-        O.CreateToggle(p, "Living Nature art", "Vines, antlers & moon tinted per form.", 0, -26, 214, function() return db.showClassArt end, function(v) db.showClassArt = v; DR:ApplyLayout() end)
+        O.CreateSectionHeader(p, "Form-Reactive Arcs & Hand-Painted Art", 0, -4, 452)
+        O.CreateToggle(p, "Form-Adaptive HUD art", "Hand-painted art per form: Caster, Cat, Bear, Moonkin, Travel, Aquatic.", 0, -26, 214, function() return db.showClassArt end, function(v) db.showClassArt = v; DR:ApplyLayout() end)
         O.CreateToggle(p, "Left Resource Arc", "Mana, Rage, or Energy by form.", 234, -26, 214, function() return db.showResArc end, function(v) db.showResArc = v; DR:ApplyLayout() end)
         O.CreateToggle(p, "Right Buff / Proc Arc", "Eclipse, Clearcast, HoTs, Lacerate...", 0, -54, 214, function() return db.showBuffArc end, function(v) db.showBuffArc = v; DR:ApplyLayout() end)
         O.CreateToggle(p, "Shift-Back Mana pill", "Shows Mana left in Cat & Bear forms.", 234, -54, 214, function() return db.showManaReserve end, function(v) db.showManaReserve = v end)
-        O.CreateActionButton(p, "Test Nature Surge", 0, -90, 152, 24, function() TriggerSurge(Theme().art, 1.05) end)
+        O.CreateDropdown(p, "Artwork form", "Auto-switches per shapeshift form or pin your favorite.", 0, -86, 214,
+            {
+                { value = "auto",    label = "Auto (Follow Form)" },
+                { value = "caster",  label = "Caster (Nature)" },
+                { value = "cat",     label = "Cat (Feral)" },
+                { value = "bear",    label = "Bear (Guardian)" },
+                { value = "moonkin", label = "Moonkin (Balance)" },
+                { value = "travel",  label = "Travel (Stag)" },
+                { value = "aquatic", label = "Aquatic (Orca)" },
+            },
+            function() return db.artFormOverride or "auto" end, function(v) db.artFormOverride = v; DR:ApplyLayout(); HUD:WakeUpdate() end)
+        O.CreateActionButton(p, "Test Nature Surge", 234, -86, 152, 24, function()
+            TriggerSurge((FORM_THEMES[state.activeArtForm or state.form] or Theme()).art, 1.05)
+        end)
     end)
 
     O.AddTab("dr_feral", "Cat & Bear", "Interface\\Icons\\Ability_Druid_CatForm", function(p)

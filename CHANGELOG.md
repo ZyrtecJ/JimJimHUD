@@ -1,5 +1,18 @@
 # Changelog
 
+## v2.9.12 (2026-12-29)
+
+### Druid 6-Form Hand-Painted Blizzard Art Suite — 9/9 Classes Complete! (`Media\Druid\` + `Classes\Druid.lua`)
+- **6 Unique Hand-Painted Form Artworks** (24 top-left `0x28` TGAs, `256×512` each, aligned identically to the curved thin arcs for zero-jump shapeshifting):
+  - **Caster / Tree (`DruidNatureLeft/Right.tga`)**: Living ironwood, stag antlers, emerald moss/leaves, glowing cyan runes & bronze crescent moon.
+  - **Cat (`DruidCatLeft/Right.tga`)**: Midnight-indigo & teal fur, silver crescent plate, curved saber claws, pink/amethyst collar charm & amber energy streaks.
+  - **Bear (`DruidBearLeft/Right.tga`)**: Dire Bear slate-teal fur with white Druid spiral rune, mossy iron & bone claws, oak acorn & feathers & crimson rage embers.
+  - **Moonkin (`DruidMoonkinLeft/Right.tga`)**: Midnight-blue/ivory/bronze owl wing, pale antler with dangling sun & moon medallions & starfire/solar runes.
+  - **Travel / Flight (`DruidTravelLeft/Right.tga`)**: Branched forest stag antlers, emerald leaves, antique gold harness, turquoise runestones & wind-rush ribbons.
+  - **Aquatic (`DruidAquaticLeft/Right.tga`)**: Twin diving orcas in ocean navy & pearl-ivory with antique gold wave filigree & glowing aqua seafoam currents.
+- **Zero-Lag GPU Pre-Warming & Form-Reactive Surges**: Preloads all 6 form sets on login using hidden 1×1 textures so `UPDATE_SHAPESHIFT_FORM` is a sub-millisecond GPU swap paired with a matching additive surge flash. Matched the Cat Energy overcap glow to `DruidCatSurgeLeft.tga` and reset surge geometry cleanly between expanding bursts and Bear Rage / Eclipse / Cat 5-CP simmer glows.
+- **Artwork Form Selector & Test Showcase**: Added an **Artwork form** dropdown (**Auto (Follow Form)** or pin any of the 6 forms) under **Settings → Druid HUD & Forms**, and updated `/jjh test` to cycle through all 6 forms automatically.
+
 ## v2.9.11 (2026-12-29)
 
 ### Warlock Hand-Painted T2 Nemesis Horns & Mirrored Succubus Artwork (`Media\Warlock\` + `Classes\Warlock.lua`)
