@@ -541,6 +541,17 @@ function PR:ApplyLayout()
     self.artLeft:SetShown(showArt); self.artRight:SetShown(showArt)
     self.surgeLeft:SetShown(showArt); self.surgeRight:SetShown(showArt)
     if showArt then
+        if state.spec == "Shadow" then
+            self.artLeft:SetTexture(HUD.MEDIA_PATH .. "Priest\\PriestShadowLeft")
+            self.artRight:SetTexture(HUD.MEDIA_PATH .. "Priest\\PriestShadowRight")
+            self.surgeLeft:SetTexture(HUD.MEDIA_PATH .. "Priest\\PriestShadowSurgeLeft")
+            self.surgeRight:SetTexture(HUD.MEDIA_PATH .. "Priest\\PriestShadowSurgeRight")
+        else
+            self.artLeft:SetTexture(HUD.MEDIA_PATH .. "Priest\\PriestLightLeft")
+            self.artRight:SetTexture(HUD.MEDIA_PATH .. "Priest\\PriestLightRight")
+            self.surgeLeft:SetTexture(HUD.MEDIA_PATH .. "Priest\\PriestSurgeLeft")
+            self.surgeRight:SetTexture(HUD.MEDIA_PATH .. "Priest\\PriestSurgeRight")
+        end
         self.artLeft:SetSize(256 * sc, 512 * sc); self.artLeft:ClearAllPoints(); self.artLeft:SetPoint("RIGHT", self.root, "CENTER", -off, 0)
         self.artRight:SetSize(256 * sc, 512 * sc); self.artRight:ClearAllPoints(); self.artRight:SetPoint("LEFT", self.root, "CENTER", off, 0)
         self.surgeLeft:SetSize(256 * sc, 512 * sc); self.surgeLeft:ClearAllPoints(); self.surgeLeft:SetPoint("RIGHT", self.root, "CENTER", -off, 0)
@@ -801,11 +812,11 @@ function PR:OnUpdate(elapsed)
         local dAlpha = (JimJimHUDDB and JimJimHUDDB.designAlpha) or 0.90
         state.pulsePhase = state.pulsePhase + elapsed * 2.4
         local breathe = 0.5 + 0.5 * math.sin(state.pulsePhase * 0.7)
-        local baseA = HUD.inCombat and 0.88 or 0.38
-        self.artLeft:SetVertexColor(pCol[1], pCol[2], pCol[3])
-        self.artRight:SetVertexColor(pCol[1], pCol[2], pCol[3])
-        self.artLeft:SetAlpha(math.min(1, (baseA + 0.12 * breathe) * dAlpha))
-        self.artRight:SetAlpha(math.min(1, (baseA + 0.12 * breathe) * dAlpha))
+        local baseA = (HUD.inCombat or HUD.testMode or state.editShown) and 0.90 or 0.42
+        self.artLeft:SetVertexColor(1, 1, 1)
+        self.artRight:SetVertexColor(1, 1, 1)
+        self.artLeft:SetAlpha(math.min(1, (baseA + 0.10 * breathe) * dAlpha))
+        self.artRight:SetAlpha(math.min(1, (baseA + 0.10 * breathe) * dAlpha))
 
         local pAge = now - (state.surgeStart or 0)
         if state.surgeStart > 0 and pAge >= 0 and pAge < state.surgeDur then
@@ -921,7 +932,7 @@ function PR:BuildSidebarTabs(O)
         O.CreateSectionHeader(p, "Arcs & Dynamic Cathedral Artwork", 0, -4, 452)
         O.CreateToggle(p, "Left Mana Arc", "Secret-safe curved Mana gauge.", 0, -26, 214, function() return db.showManaArc end, function(v) db.showManaArc = v; PR:ApplyLayout() end)
         O.CreateToggle(p, "Right Cast/Channel Arc", "Tints Holy / Disc / Shadow.", 234, -26, 214, function() return db.showCastArc end, function(v) db.showCastArc = v; PR:ApplyLayout() end)
-        O.CreateToggle(p, "Cathedral Halo art", "Shifts Gold / Pearl / Shadowform.", 0, -54, 214, function() return db.showClassArt end, function(v) db.showClassArt = v; PR:ApplyLayout() end)
+        O.CreateToggle(p, "Cathedral Halo / Eclipse art", "Holy & Disc: Cathedral Halo • Shadow: Twilight Eclipse.", 0, -54, 224, function() return db.showClassArt end, function(v) db.showClassArt = v; PR:ApplyLayout() end)
         O.CreateToggle(p, "Show keybinds", "Action bar / macro keybind text.", 234, -54, 214, function() return db.showKeybinds end, function(v) db.showKeybinds = v end)
         O.CreateActionButton(p, "Test Halo Surge", 0, -90, 140, 24, function() TriggerHaloSurge(select(2, ActivePalette()), 1.15) end)
     end)

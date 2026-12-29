@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.9.9 (2026-12-28)
+
+### Priest Spec-Adaptive Hand-Painted Art (`Media\Priest\` + `Classes\Priest.lua`)
+- **Holy & Discipline — Cathedral Halo & Seraphic Filigree**: Installed hand-painted alabaster marble, golden gothic arches, celestial-blue stained glass, and crossed-staves sunburst crest (`PriestLightLeft/Right.tga`) with silhouette-matched additive glow (`PriestSurgeLeft/Right.tga`).
+- **Shadow — Twilight Eclipse & Power Word Orb**: Installed tarnished cathedral-silver & slate gothic filigree with twilight-violet runes cradling a faceted pearl-and-amethyst Eclipse orb (`PriestShadowLeft/Right.tga`) with silhouette-matched additive glow (`PriestShadowSurgeLeft/Right.tga`).
+- **Automatic Spec Switching**: `Classes\Priest.lua` automatically swaps between the Cathedral Halo (Holy/Disc) and Twilight Eclipse (Shadow) artwork on spec detection/override changes, renders base art in true painted color (`SetVertexColor(1,1,1)`), brightens during `/jjh test` and Edit Mode, and keeps spec-tinted additive Halo/Shadow surge glows.
+
 ## v2.9.8 (2026-12-28)
 
 ### Rogue Hand-Painted Nightslayer & Venomfang Twin Daggers (`Media\Rogue\` + `Classes\Rogue.lua`)
