@@ -108,6 +108,7 @@ local PET_CD_NAMES = { "Torment", "Suffering", "Phase Shift", "Lash of Pain", "S
 
 local DEFAULT_WL_DB = {
     showClassArt       = true,
+    artStyle           = "nemesis", -- "nemesis" | "succubus" | "auto"
     showManaArc        = true,
     showCastArc        = true,
     showDotsRow        = true,
@@ -196,6 +197,7 @@ local state = {
     execPreview = false,
     execCurve = nil,
     execCurveAt = nil,
+    activeArtStyle = nil,
     racialByName = nil,
     racialDef = nil,
     knownCDs = {},
@@ -217,6 +219,35 @@ local function TriggerFelSurge(color, side, dur)
     state.surgeStart = GetTime()
     state.surgeDur = dur or 1.05
     HUD:WakeUpdate()
+end
+
+local function IsSuccubusActive()
+    if not state.petAlive then return false end
+    if UnitCreatureFamily then
+        local ok, fam = pcall(UnitCreatureFamily, "pet")
+        local s = ok and C.SafeString(fam) or nil
+        if s and (s == "Succubus" or s == "Sayaad") then return true end
+    end
+    if IsSpellKnown then
+        local ok, k = pcall(IsSpellKnown, 6358, true) -- Seduction (pet)
+        if ok and k and not C.IsSecret(k) then return true end
+    end
+    return false
+end
+
+local function ResolveArtStyle()
+    local s = GetDB().artStyle or "nemesis"
+    if s == "succubus" then return "succubus" end
+    if s == "auto" then return IsSuccubusActive() and "succubus" or "nemesis" end
+    return "nemesis"
+end
+
+local function GetArtGeometry(style, R)
+    local sc = (R or 155) / 155.0
+    if style == "succubus" then
+        return 256 * 0.84 * sc, 512 * 0.84 * sc, 114 * sc, sc
+    end
+    return 256 * sc, 512 * sc, 105 * sc, sc
 end
 
 local function BuildStepCurve(x0, y0, x1, y1, x2, y2)
@@ -1132,20 +1163,39 @@ end
 -- =========================================================================
 -- Layout & Update Loop
 -- =========================================================================
+function WL:SyncArtTextures(force)
+    if not self.artLeft or not self.root then return end
+    local style = ResolveArtStyle()
+    if force or style ~= state.activeArtStyle then
+        state.activeArtStyle = style
+        if style == "succubus" then
+            self.artLeft:SetTexture(HUD.MEDIA_PATH .. "Warlock\\WarlockSuccubusLeft")
+            self.artRight:SetTexture(HUD.MEDIA_PATH .. "Warlock\\WarlockSuccubusRight")
+            self.surgeLeft:SetTexture(HUD.MEDIA_PATH .. "Warlock\\WarlockSuccubusSurgeLeft")
+            self.surgeRight:SetTexture(HUD.MEDIA_PATH .. "Warlock\\WarlockSuccubusSurgeRight")
+        else
+            self.artLeft:SetTexture(HUD.MEDIA_PATH .. "Warlock\\WarlockFelLeft")
+            self.artRight:SetTexture(HUD.MEDIA_PATH .. "Warlock\\WarlockFelRight")
+            self.surgeLeft:SetTexture(HUD.MEDIA_PATH .. "Warlock\\WarlockSurgeLeft")
+            self.surgeRight:SetTexture(HUD.MEDIA_PATH .. "Warlock\\WarlockSurgeRight")
+        end
+        local aw, ah, off = GetArtGeometry(style, JimJimHUDDB.arcRadius or 155)
+        self.artLeft:SetSize(aw, ah); self.artLeft:ClearAllPoints(); self.artLeft:SetPoint("RIGHT", self.root, "CENTER", -off, 0)
+        self.artRight:SetSize(aw, ah); self.artRight:ClearAllPoints(); self.artRight:SetPoint("LEFT", self.root, "CENTER", off, 0)
+        self.surgeLeft:SetSize(aw, ah); self.surgeLeft:ClearAllPoints(); self.surgeLeft:SetPoint("RIGHT", self.root, "CENTER", -off, 0)
+        self.surgeRight:SetSize(aw, ah); self.surgeRight:ClearAllPoints(); self.surgeRight:SetPoint("LEFT", self.root, "CENTER", off, 0)
+    end
+end
+
 function WL:ApplyLayout()
     if not self.root then return end
     local db = GetDB()
     local R = JimJimHUDDB.arcRadius or 155
-    local sc = R / 155.0
-    local off = 105 * sc
     local showArt = (JimJimHUDDB.showClassDesign ~= false) and (db.showClassArt ~= false)
     self.artLeft:SetShown(showArt); self.artRight:SetShown(showArt)
     self.surgeLeft:SetShown(showArt); self.surgeRight:SetShown(showArt)
     if showArt then
-        self.artLeft:SetSize(256 * sc, 512 * sc); self.artLeft:ClearAllPoints(); self.artLeft:SetPoint("RIGHT", self.root, "CENTER", -off, 0)
-        self.artRight:SetSize(256 * sc, 512 * sc); self.artRight:ClearAllPoints(); self.artRight:SetPoint("LEFT", self.root, "CENTER", off, 0)
-        self.surgeLeft:SetSize(256 * sc, 512 * sc); self.surgeLeft:ClearAllPoints(); self.surgeLeft:SetPoint("RIGHT", self.root, "CENTER", -off, 0)
-        self.surgeRight:SetSize(256 * sc, 512 * sc); self.surgeRight:ClearAllPoints(); self.surgeRight:SetPoint("LEFT", self.root, "CENTER", off, 0)
+        self:SyncArtTextures(true)
     end
     self.manaArc:SetGeometry(R, 15); self.manaArc:SetShown(db.showManaArc ~= false)
     self.castArc:SetGeometry(R, 15); self.castArc:SetShown(db.showCastArc ~= false)
@@ -1522,17 +1572,18 @@ function WL:OnUpdate(elapsed)
         end
     end
 
-    -- 10. Living Demonic Horns & Fel Soulfire Artwork + Additive Surge!
+    -- 10. Living Nemesis Horns / Mirrored Succubus Artwork + Additive Surge!
     if (JimJimHUDDB.showClassDesign ~= false) and (db.showClassArt ~= false) then
-        local R = JimJimHUDDB.arcRadius or 155
-        local sc = R / 155.0
-        local off = 105 * sc
+        self:SyncArtTextures(false)
+        local aw, ah, off, sc = GetArtGeometry(state.activeArtStyle or "nemesis", JimJimHUDDB.arcRadius or 155)
         local dAlpha = (JimJimHUDDB and JimJimHUDDB.designAlpha) or 0.90
         state.pulsePhase = state.pulsePhase + elapsed * 2.8
         local breathe = 0.5 + 0.5 * math.sin(state.pulsePhase * 0.75)
-        local baseA = HUD.inCombat and 0.88 or 0.36
-        self.artLeft:SetAlpha(math.min(1, (baseA + 0.12 * breathe) * dAlpha))
-        self.artRight:SetAlpha(math.min(1, (baseA + 0.12 * breathe) * dAlpha))
+        local baseA = (HUD.inCombat or HUD.testMode or state.editShown) and 0.90 or 0.40
+        self.artLeft:SetVertexColor(1, 1, 1)
+        self.artRight:SetVertexColor(1, 1, 1)
+        self.artLeft:SetAlpha(math.min(1, (baseA + 0.10 * breathe) * dAlpha))
+        self.artRight:SetAlpha(math.min(1, (baseA + 0.10 * breathe) * dAlpha))
         local pAge = now - (state.surgeStart or 0)
         if state.surgeStart > 0 and pAge >= 0 and pAge < state.surgeDur then
             local p = pAge / state.surgeDur
@@ -1541,11 +1592,11 @@ function WL:OnUpdate(elapsed)
             local a = (1.0 - p) * 0.94 * dAlpha
             local pc = state.surgeColor
             if state.surgeSide == "LEFT" or state.surgeSide == "BOTH" then
-                self.surgeLeft:SetSize(256 * sc * exp, 512 * sc * exp); self.surgeLeft:ClearAllPoints(); self.surgeLeft:SetPoint("RIGHT", self.root, "CENTER", -off - drift, 0)
+                self.surgeLeft:SetSize(aw * exp, ah * exp); self.surgeLeft:ClearAllPoints(); self.surgeLeft:SetPoint("RIGHT", self.root, "CENTER", -off - drift, 0)
                 self.surgeLeft:SetVertexColor(pc[1], pc[2], pc[3]); self.surgeLeft:SetAlpha(a)
             else self.surgeLeft:SetAlpha(0) end
             if state.surgeSide == "RIGHT" or state.surgeSide == "BOTH" then
-                self.surgeRight:SetSize(256 * sc * exp, 512 * sc * exp); self.surgeRight:ClearAllPoints(); self.surgeRight:SetPoint("LEFT", self.root, "CENTER", off + drift, 0)
+                self.surgeRight:SetSize(aw * exp, ah * exp); self.surgeRight:ClearAllPoints(); self.surgeRight:SetPoint("LEFT", self.root, "CENTER", off + drift, 0)
                 self.surgeRight:SetVertexColor(pc[1], pc[2], pc[3]); self.surgeRight:SetAlpha(a)
             else self.surgeRight:SetAlpha(0) end
         else
@@ -1556,7 +1607,9 @@ end
 
 function WL:UpdateTestMode(t, elapsed)
     if (t % 2.8) < elapsed then
-        local cols = { THEME.fel, THEME.shadowGlow, THEME.fire }
+        local cols = (state.activeArtStyle == "succubus")
+            and { { 0.88, 0.27, 0.58 }, THEME.shadowGlow, THEME.fel }
+            or { THEME.fel, THEME.shadowGlow, THEME.fire }
         TriggerFelSurge(cols[(math.floor(t / 2.8) % 3) + 1], "BOTH", 1.05)
     end
     self:OnUpdate(elapsed)
@@ -1696,11 +1749,17 @@ function WL:BuildSidebarTabs(O)
         O.CreateSectionHeader(p, "Arcs, Artwork & Cooldowns", 0, -4, 452)
         O.CreateToggle(p, "Left Mana Arc", "Secret-safe curved Mana gauge.", 0, -26, 214, function() return db.showManaArc end, function(v) db.showManaArc = v; WL:ApplyLayout() end)
         O.CreateToggle(p, "Right Cast/Channel Arc", "With gold Drain/Wrack/RoF tick marks.", 234, -26, 214, function() return db.showCastArc end, function(v) db.showCastArc = v; WL:ApplyLayout() end)
-        O.CreateToggle(p, "Fel & Horn artwork", "Edge-aligned obsidian horns & soulfire.", 0, -54, 214, function() return db.showClassArt end, function(v) db.showClassArt = v; WL:ApplyLayout() end)
+        O.CreateToggle(p, "Nemesis & Succubus art", "Hand-painted T2 Nemesis horns or Succubus.", 0, -54, 214, function() return db.showClassArt end, function(v) db.showClassArt = v; WL:ApplyLayout() end)
         O.CreateToggle(p, "Cooldown row", "Warlock CDs with live keybinds.", 234, -54, 214, function() return db.showCooldowns end, function(v) db.showCooldowns = v; WL:ApplyLayout() end)
         O.CreateToggle(p, "Only on cooldown", "Hide ready cooldown tiles.", 0, -82, 214, function() return db.cdOnlyOnCooldown end, function(v) db.cdOnlyOnCooldown = v end)
         O.CreateToggle(p, "Show keybinds", "Action bar / macro keybind text.", 234, -82, 214, function() return db.showKeybinds end, function(v) db.showKeybinds = v end)
-        O.CreateActionButton(p, "Test Fel Surge", 0, -118, 140, 24, function() TriggerFelSurge(THEME.felBright, "BOTH", 1.15) end)
+        O.CreateDropdown(p, "Artwork style", "Pick T2 Nemesis Horns, Mirrored Succubus, or Auto.", 0, -114, 214,
+            { { value = "nemesis", label = "Nemesis Horns (T2)" }, { value = "succubus", label = "Mirrored Succubus" }, { value = "auto", label = "Auto (Succubus pet)" } },
+            function() return db.artStyle or "nemesis" end, function(v) db.artStyle = v; WL:ApplyLayout(); HUD:WakeUpdate() end)
+        O.CreateActionButton(p, "Test Fel Surge", 234, -114, 140, 24, function()
+            local col = (state.activeArtStyle == "succubus") and { 0.88, 0.27, 0.58 } or THEME.felBright
+            TriggerFelSurge(col, "BOTH", 1.15)
+        end)
     end)
 
     O.AddTab("wl_dots", "DoTs & Procs", "Interface\\Icons\\Spell_Shadow_AbominationExplosion", function(p)

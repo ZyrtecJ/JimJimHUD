@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.9.11 (2026-12-29)
+
+### Warlock Hand-Painted T2 Nemesis Horns & Mirrored Succubus Artwork (`Media\Warlock\` + `Classes\Warlock.lua`)
+- **Tier 2 Nemesis Horns & Rising Flames (Option A)**: Replaced the procedural Warlock edge textures with hand-painted segmented Nemesis helmet horns featuring glowing fel-green fissures, purple-enamel/bronze fel-eye clasp, and rising purple shadowfire & emerald fel flames (`WarlockFelLeft/Right.tga`) with silhouette-matched additive surge glow (`WarlockSurgeLeft/Right.tga`).
+- **Mirrored Warlock Succubus (Option C)**: Added a hand-painted classic WoW Warlock Succubus mirrored on both sides of the curved arcs (`WarlockSuccubusLeft/Right.tga`) with crimson horns, glowing icy-cyan eyes, tattered bat wing, dark teal/gold armor bodice, coiled whip, flame-patterned legs, cloven hooves, spiked tail, and magenta-crimson Demonic Surge glow (`WarlockSuccubusSurgeLeft/Right.tga`).
+- **Artwork Style Switcher**: Added an **Artwork style** dropdown under **Settings → Warlock HUD** to choose **Nemesis Horns (T2)**, **Mirrored Succubus**, or **Auto (Succubus pet)** (automatically displays the mirrored Succubus whenever your Succubus/Sayaad is summoned!). Brightened artwork during `/jjh test` and Edit Mode and updated the surge test to match the active art style.
+
 ## v2.9.10 (2026-12-28)
 
 ### Warlock Secret-Safe Execute Popup (`Classes\Warlock.lua`)
