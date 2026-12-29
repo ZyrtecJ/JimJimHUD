@@ -130,6 +130,14 @@ local DEFAULT_WL_DB = {
     summonKeywords     = "123,summ,summon",
     showAssignments    = false,
     showKeybinds       = true,
+    showExecute        = true,
+    execSpell          = "AUTO",   -- "AUTO" | "Drain Soul" | "Shadowburn" | "Soul Fire"
+    execHpPct          = 20,
+    execDecimation     = true,
+    execGlow           = true,
+    execSound          = true,
+    execHideOnCD       = false,
+    execScale          = 100,
 }
 
 local function GetDB()
@@ -183,6 +191,11 @@ local state = {
     multiPreview = false,
     summonPreview = false,
     assignPreview = false,
+    execActive = false,
+    prevExec = false,
+    execPreview = false,
+    execCurve = nil,
+    execCurveAt = nil,
     racialByName = nil,
     racialDef = nil,
     knownCDs = {},
@@ -204,6 +217,56 @@ local function TriggerFelSurge(color, side, dur)
     state.surgeStart = GetTime()
     state.surgeDur = dur or 1.05
     HUD:WakeUpdate()
+end
+
+local function BuildStepCurve(x0, y0, x1, y1, x2, y2)
+    if not (C_CurveUtil and C_CurveUtil.CreateCurve) then return nil end
+    local ok, c = pcall(C_CurveUtil.CreateCurve)
+    if not ok or not c or not c.AddPoint then return nil end
+    if c.SetType and Enum and Enum.LuaCurveType and Enum.LuaCurveType.Step then
+        pcall(c.SetType, c, Enum.LuaCurveType.Step)
+    end
+    local ok1 = pcall(c.AddPoint, c, x0, y0)
+    local ok2 = pcall(c.AddPoint, c, x1, y1)
+    local ok3 = (x2 == nil) or pcall(c.AddPoint, c, x2, y2)
+    if ok1 and ok2 and ok3 then return c end
+    return nil
+end
+
+local EXEC_ICONS = {
+    ["Drain Soul"] = "Interface\\Icons\\Spell_Shadow_Haunting",
+    ["Shadowburn"] = "Interface\\Icons\\Spell_Shadow_ScourgeBuild",
+    ["Soul Fire"]  = "Interface\\Icons\\Spell_Fire_Fireball02",
+}
+
+local function ResolveExecuteSpell(db, decimationProc)
+    if decimationProc and db.execDecimation ~= false and C.IsSpellKnownByName("Soul Fire") then
+        return "Soul Fire", "SOUL FIRE!", THEME.fire, true
+    end
+    local pref = db.execSpell or "AUTO"
+    if pref == "Shadowburn" and C.IsSpellKnownByName("Shadowburn") then
+        return "Shadowburn", "SHADOWBURN", THEME.shadowGlow, false
+    end
+    if pref == "Drain Soul" and C.IsSpellKnownByName("Drain Soul") then
+        return "Drain Soul", "DRAIN SOUL", THEME.felBright, false
+    end
+    if pref == "Soul Fire" and C.IsSpellKnownByName("Soul Fire") then
+        return "Soul Fire", "SOUL FIRE", THEME.fire, false
+    end
+    -- AUTO priority: ready Shadowburn (with shard) -> Drain Soul -> Shadowburn
+    if C.IsSpellKnownByName("Shadowburn") and state.shardCount > 0 then
+        local sbCD = C.ApplySpellCooldown(nil, nil, "Shadowburn")
+        if sbCD == false then
+            return "Shadowburn", "SHADOWBURN", THEME.shadowGlow, false
+        end
+    end
+    if C.IsSpellKnownByName("Drain Soul") then
+        return "Drain Soul", "DRAIN SOUL", THEME.felBright, false
+    end
+    if C.IsSpellKnownByName("Shadowburn") then
+        return "Shadowburn", "SHADOWBURN", THEME.shadowGlow, false
+    end
+    return nil
 end
 
 local function IsSoulShardBag(bag)
@@ -883,6 +946,60 @@ function WL:Init(parentAnchor)
     assign:Hide()
     self.assignPanel = assign
 
+    -- 12. Execute Popup Icon (wl_exec — Drain Soul / Shadowburn / Decimation -> Soul Fire)
+    local execFrame = CreateFrame("Frame", "JimJimHUDWarlockExecute", UIParent)
+    execFrame:SetSize(54, 66)
+    execFrame:SetPoint("CENTER", UIParent, "CENTER", 156, 116)
+
+    local eBox = CreateFrame("Frame", nil, execFrame)
+    eBox:SetSize(44, 44)
+    eBox:SetPoint("TOP", execFrame, "TOP", 0, -2)
+    execFrame.box = eBox
+
+    execFrame.glow = eBox:CreateTexture(nil, "BACKGROUND")
+    execFrame.glow:SetTexture(HUD.MEDIA_PATH .. "SleekSpark")
+    execFrame.glow:SetBlendMode("ADD")
+    execFrame.glow:SetSize(84, 84)
+    execFrame.glow:SetPoint("CENTER", eBox, "CENTER", 0, 0)
+    execFrame.glow:SetAlpha(0)
+
+    execFrame.icon = eBox:CreateTexture(nil, "ARTWORK")
+    execFrame.icon:SetPoint("TOPLEFT", 2, -2)
+    execFrame.icon:SetPoint("BOTTOMRIGHT", -2, 2)
+    execFrame.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    execFrame.icon:SetTexture(EXEC_ICONS["Drain Soul"])
+
+    execFrame.cooldown = CreateFrame("Cooldown", nil, eBox, "CooldownFrameTemplate")
+    execFrame.cooldown:SetPoint("TOPLEFT", 2, -2)
+    execFrame.cooldown:SetPoint("BOTTOMRIGHT", -2, 2)
+    if execFrame.cooldown.SetDrawEdge then execFrame.cooldown:SetDrawEdge(false) end
+
+    execFrame.ring = eBox:CreateTexture(nil, "OVERLAY", nil, 2)
+    execFrame.ring:SetTexture(WL_RING)
+    execFrame.ring:SetPoint("TOPLEFT", -4, 4)
+    execFrame.ring:SetPoint("BOTTOMRIGHT", 4, -4)
+    execFrame.ring:SetVertexColor(THEME.felBright[1], THEME.felBright[2], THEME.felBright[3], 0.96)
+
+    execFrame.keyText = eBox:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    execFrame.keyText:SetPoint("TOPLEFT", 3, -2)
+    execFrame.keyText:SetTextColor(1, 0.92, 0.60)
+    execFrame.keyText:SetShadowOffset(1, -1); execFrame.keyText:SetShadowColor(0, 0, 0, 1)
+
+    execFrame.num = eBox:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    execFrame.num:SetPoint("BOTTOMRIGHT", -2, 2)
+    execFrame.num:SetShadowOffset(1, -1); execFrame.num:SetShadowColor(0, 0, 0, 1)
+
+    execFrame.label = execFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    execFrame.label:SetPoint("TOP", eBox, "BOTTOM", 0, -3)
+    execFrame.label:SetShadowOffset(1, -1); execFrame.label:SetShadowColor(0, 0, 0, 1)
+    execFrame.label:SetText("DRAIN SOUL")
+
+    if HUD.AttachIconTooltip then
+        HUD:AttachIconTooltip(execFrame, function(self) return self._tipInfo end)
+    end
+    execFrame:Hide()
+    self.execFrame = execFrame
+
     -- Edit Mode Registration
     if EM then
         local function Reg(id, fr, lbl, dx, dy, tab)
@@ -900,6 +1017,7 @@ function WL:Init(parentAnchor)
         Reg("wl_shards",    shardFrame, "Soul Shards",          -148, -118, "wl_shards")
         Reg("wl_dots",      dotsFrame,  "Warlock Target DoTs",     0,  146, "wl_dots")
         Reg("wl_procs",     procFrame,  "Warlock Procs",           0,   96, "wl_dots")
+        Reg("wl_exec",      execFrame,  "Execute Alert",         156,  116, "wl_dots")
         Reg("wl_cooldowns", cdFrame,    "Warlock Cooldowns",       0, -172, "wl_core")
         Reg("wl_pet",       petWarn,    "Pet Warning",             0, -110, "wl_shards")
         Reg("wl_multidot",  multi,      "Multi-Target DoTs",     320, -100, "wl_multi")
@@ -920,6 +1038,7 @@ function WL:Init(parentAnchor)
     ev:RegisterUnitEvent("UNIT_AURA", "player")
     ev:RegisterUnitEvent("UNIT_POWER_UPDATE", "player")
     ev:RegisterUnitEvent("UNIT_HEALTH", "pet")
+    ev:RegisterUnitEvent("UNIT_HEALTH", "target")
     ev:RegisterEvent("UNIT_PET")
     ev:RegisterEvent("BAG_UPDATE_DELAYED")
     ev:RegisterEvent("PLAYER_TARGET_CHANGED")
@@ -1035,11 +1154,17 @@ function WL:ApplyLayout()
     self.dotsFrame:SetShown(db.showDotsRow ~= false)
     self.procFrame:SetShown(db.showProcsRow ~= false)
     self.cdFrame:SetShown(db.showCooldowns ~= false)
+    if self.execFrame then
+        self.execFrame:SetScale((db.execScale or 100) / 100)
+        if db.showExecute == false and not state.editShown then
+            self.execFrame:Hide()
+        end
+    end
     self:RefreshSummonPanel()
 end
 
 function WL:IsIdle()
-    if state.casting or state.editShown or state.multiPreview or state.summonPreview or state.assignPreview then return false end
+    if state.casting or state.editShown or state.multiPreview or state.summonPreview or state.assignPreview or state.execPreview or state.execActive then return false end
     if next(state.activeProcs) ~= nil or next(state.multiTargets) ~= nil then return false end
     if (GetTime() - (state.surgeStart or 0)) < (state.surgeDur or 0) then return false end
     return true
@@ -1282,6 +1407,121 @@ function WL:OnUpdate(elapsed)
         self.assignPanel:Hide()
     end
 
+    -- 9b. Execute Popup (Drain Soul / Shadowburn / Decimation -> Soul Fire, secret-safe in combat)
+    if self.execFrame then
+        local decProc = state.activeProcs["decimation"]
+        local previewing = state.execPreview or state.editShown or HUD.testMode
+        if db.showExecute == false and not state.editShown then
+            self.execFrame:Hide()
+            self.execFrame:SetAlpha(1)
+            state.execActive = false
+            state.prevExec = false
+        else
+            local spName, spLabel, spCol, forcedByProc = ResolveExecuteSpell(db, decProc)
+            if previewing and not spName then
+                spName, spLabel, spCol, forcedByProc = "Drain Soul", "DRAIN SOUL", THEME.felBright, false
+            end
+
+            local showExec, secretAlpha, plainInExec = false, nil, false
+            if previewing then
+                showExec = true
+            elseif spName then
+                local hasTarget = UnitExists and UnitExists("target")
+                    and UnitCanAttack and C.SafeBool(UnitCanAttack("player", "target")) == true
+                    and not (UnitIsDeadOrGhost and C.SafeBool(UnitIsDeadOrGhost("target")) == true)
+                if forcedByProc and (hasTarget or HUD.inCombat) then
+                    showExec = true
+                    plainInExec = true
+                elseif hasTarget then
+                    local thresh = db.execHpPct or 20
+                    local hpPct = C.GetTargetHealthPct()
+                    if hpPct ~= nil then
+                        plainInExec = (hpPct <= thresh)
+                        showExec = plainInExec
+                    elseif UnitHealthPercent then
+                        if state.execCurveAt ~= thresh then
+                            state.execCurveAt = thresh
+                            state.execCurve = BuildStepCurve(0, 1, thresh / 100, 0, 1, 0)
+                        end
+                        if state.execCurve then
+                            local okE, val = pcall(UnitHealthPercent, "target", true, state.execCurve)
+                            if okE and val ~= nil then
+                                showExec = true
+                                secretAlpha = val
+                            end
+                        end
+                    end
+                end
+            end
+
+            if showExec and spName then
+                local onCD, rem = C.ApplySpellCooldown(self.execFrame.cooldown, nil, spName)
+                if (not previewing) and (not forcedByProc) and db.execHideOnCD and onCD == true then
+                    showExec = false
+                else
+                    local kInfo = C.IsSpellKnownByName(spName)
+                    local tex = (kInfo and kInfo.icon) or EXEC_ICONS[spName] or EXEC_ICONS["Drain Soul"]
+                    self.execFrame.icon:SetTexture(tex)
+                    self.execFrame.ring:SetVertexColor(spCol[1], spCol[2], spCol[3], 0.96)
+                    self.execFrame.label:SetText(spLabel)
+                    self.execFrame.label:SetTextColor(spCol[1], spCol[2], spCol[3])
+                    self.execFrame.keyText:SetText((db.showKeybinds ~= false) and C.FindSpellKeybind(spName) or "")
+                    if forcedByProc and decProc and decProc.expires > now then
+                        self.execFrame.num:SetText(FormatShort(decProc.expires - now))
+                    elseif rem and rem > 0.1 then
+                        self.execFrame.num:SetText(FormatShort(rem))
+                    else
+                        self.execFrame.num:SetText("")
+                    end
+
+                    local inRange = true
+                    if not previewing then
+                        inRange = C.IsSpellInRange(spName, "target")
+                    end
+                    local _, noMana = C.IsSpellUsable(spName)
+                    local dim = (not previewing) and ((inRange == false) or (noMana == true))
+                    self.execFrame.icon:SetDesaturated(dim)
+                    self.execFrame.icon:SetAlpha(dim and 0.48 or 1.0)
+
+                    if db.execGlow ~= false and not dim then
+                        self.execFrame.glow:SetVertexColor(spCol[1], spCol[2], spCol[3])
+                        self.execFrame.glow:SetAlpha(0.55 + 0.35 * math.sin(now * 8.5))
+                    else
+                        self.execFrame.glow:SetAlpha(0)
+                    end
+
+                    self.execFrame._tipInfo = {
+                        spellName = spName,
+                        title = spLabel,
+                        desc = forcedByProc and "Decimation active! Cast Soul Fire."
+                            or string.format("Target <= %d%% HP — Execute!", db.execHpPct or 20),
+                    }
+
+                    self.execFrame:Show()
+                    if secretAlpha ~= nil then
+                        pcall(self.execFrame.SetAlpha, self.execFrame, secretAlpha)
+                    else
+                        self.execFrame:SetAlpha(1)
+                    end
+
+                    if plainInExec and not state.prevExec and not previewing then
+                        TriggerFelSurge(spCol, "RIGHT", 0.95)
+                        if db.execSound then
+                            C.PlayAlertSound((SOUNDKIT and SOUNDKIT.ALARM_CLOCK_WARNING_3) or 8959)
+                        end
+                    end
+                end
+            end
+
+            if not showExec then
+                self.execFrame:Hide()
+                self.execFrame:SetAlpha(1)
+            end
+            state.execActive = (showExec == true)
+            state.prevExec = (plainInExec == true)
+        end
+    end
+
     -- 10. Living Demonic Horns & Fel Soulfire Artwork + Additive Surge!
     if (JimJimHUDDB.showClassDesign ~= false) and (db.showClassArt ~= false) then
         local R = JimJimHUDDB.arcRadius or 155
@@ -1328,11 +1568,11 @@ end
 function WL:GetLevelingFallbackSpec() return "Affliction" end
 
 function WL:GetRequiredTrackedBuffs()
-    return {
-        { name = "Shadow Trance", spellName = "Shadow Trance" },
-        { name = "Decimation",    spellName = "Decimation" },
-        { name = "Soul Harvest",  spellName = "Soul Harvest" },
-    }
+    local req = {}
+    if C.HasTalentByName("Nightfall") then req[#req + 1] = "Shadow Trance" end
+    if C.HasTalentByName("Decimation") or C.IsSpellIDKnown(440870) then req[#req + 1] = "Decimation" end
+    if C.HasTalentByName("Soul Harvest") then req[#req + 1] = "Soul Harvest" end
+    return req
 end
 
 function WL:BuildReadyCheckRows(byID, byName, hidden, expMin)
@@ -1406,7 +1646,7 @@ end
 function WL:OnSpecChanged() state.spec = SD.GetEffectiveSpec(); RefreshKnownSpells(); self:ApplyLayout() end
 function WL:OnSpellsOrTalentsChanged() state.spec = SD.GetEffectiveSpec(); RefreshKnownSpells(); RefreshShardsAndStones(); self:ApplyLayout() end
 function WL:OnCombatChanged(inCombat) if not inCombat then self:RefreshSummonPanel() end end
-function WL:OnTestModeChanged(on) if not on then state.multiPreview = false; state.summonPreview = false; state.assignPreview = false end end
+function WL:OnTestModeChanged(on) if not on then state.multiPreview = false; state.summonPreview = false; state.assignPreview = false; state.execPreview = false end end
 
 function WL:HandleSlashCommand(cmd, arg)
     arg = (arg or ""):lower()
@@ -1423,6 +1663,9 @@ function WL:HandleSlashCommand(cmd, arg)
         self:RefreshSummonPanel(); return true
     elseif cmd == "assign" then
         if arg == "test" then state.assignPreview = not state.assignPreview else db.showAssignments = not db.showAssignments end
+        HUD:WakeUpdate(); return true
+    elseif cmd == "exec" or cmd == "execute" then
+        if arg == "test" then state.execPreview = not state.execPreview else db.showExecute = not db.showExecute; self:ApplyLayout() end
         HUD:WakeUpdate(); return true
     end
     return false
@@ -1464,6 +1707,19 @@ function WL:BuildSidebarTabs(O)
         O.CreateSectionHeader(p, "Target DoTs & Forever Procs", 0, -4, 452)
         O.CreateToggle(p, "Show target DoTs", "Corruption, Immolate, Siphon, Bane, Curse.", 0, -26, 214, function() return db.showDotsRow end, function(v) db.showDotsRow = v; WL:ApplyLayout() end)
         O.CreateToggle(p, "Show Forever procs", "Nightfall, Decimation, Soul Harvest, S&F.", 234, -26, 214, function() return db.showProcsRow end, function(v) db.showProcsRow = v; WL:ApplyLayout() end)
+
+        O.CreateSectionHeader(p, "Execute Popup (Drain Soul / Shadowburn / Decimation)", 0, -68, 452)
+        O.CreateToggle(p, "Enable Execute popup", "Pops up on low-HP targets (secret-safe in combat).", 0, -90, 214, function() return db.showExecute end, function(v) db.showExecute = v; WL:ApplyLayout(); HUD:WakeUpdate() end)
+        O.CreateToggle(p, "Decimation -> Soul Fire", "Pops up Soul Fire whenever Decimation procs.", 234, -90, 214, function() return db.execDecimation end, function(v) db.execDecimation = v; HUD:WakeUpdate() end)
+        O.CreateDropdown(p, "Execute spell", "Auto picks Shadowburn (if ready) else Drain Soul.", 0, -122, 214,
+            { { value = "AUTO", label = "Auto (Best)" }, { value = "Drain Soul", label = "Drain Soul" }, { value = "Shadowburn", label = "Shadowburn" }, { value = "Soul Fire", label = "Soul Fire" } },
+            function() return db.execSpell or "AUTO" end, function(v) db.execSpell = v; HUD:WakeUpdate() end)
+        O.CreateStepper(p, "Execute HP %", "Target HP threshold for Execute alert.", 234, -122, 214, 10, 40, 5, "%d%%", function() return db.execHpPct or 20 end, function(v) db.execHpPct = v; state.execCurveAt = nil; HUD:WakeUpdate() end)
+        O.CreateToggle(p, "Pulsing glow", "Animated additive glow around execute icon.", 0, -154, 214, function() return db.execGlow end, function(v) db.execGlow = v end)
+        O.CreateToggle(p, "Alert sound", "Plays alert chime when entering execute range.", 234, -154, 214, function() return db.execSound end, function(v) db.execSound = v end)
+        O.CreateToggle(p, "Hide on cooldown", "Hide Shadowburn/execute while cooling down.", 0, -182, 214, function() return db.execHideOnCD end, function(v) db.execHideOnCD = v end)
+        O.CreateStepper(p, "Icon scale", "Resize the Execute popup icon.", 234, -182, 214, 70, 180, 10, "%d%%", function() return db.execScale or 100 end, function(v) db.execScale = v; WL:ApplyLayout() end)
+        O.CreateActionButton(p, "Preview Execute", 0, -218, 156, 24, function() state.execPreview = not state.execPreview; HUD:WakeUpdate() end)
     end)
 
     O.AddTab("wl_multi", "Multi-Target DoTs", "Interface\\Icons\\Spell_Shadow_AuraOfDarkness", function(p)

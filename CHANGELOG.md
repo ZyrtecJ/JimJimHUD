@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.9.10 (2026-12-28)
+
+### Warlock Secret-Safe Execute Popup (`Classes\Warlock.lua`)
+- **Execute Popup (`wl_exec`)**: Added a dedicated, movable Execute popup icon (`Drain Soul` / `Shadowburn` / `Decimation → Soul Fire`) positioned cleanly above the right cast arc (`156, 116`) with pulsing additive glow, native cooldown swipe, keybind text, range/mana dimming, optional alert sound, right-side fel/fire surge, and Edit Mode support.
+- **Combat Secret-Safe HP Detection**: Uses `C_CurveUtil` step curve + `UnitHealthPercent("target", true, curve)` passed directly into `SetAlpha` when target HP is secret in combat on WoW Forever, with zero Lua arithmetic/comparisons on secret values.
+- **Smart Spell Selection & Options**: Auto mode prioritizes **Soul Fire!** whenever **Decimation** procs, then ready **Shadowburn** (with Soul Shard), then **Drain Soul**. Configurable spell override, HP% threshold (10–40%), hide-on-CD, glow, sound, icon scale (70–180%), `Preview Execute` button under **DoTs & Procs**, and `/jjh exec test`.
+- **Setup Guide Fix**: Fixed `WL:GetRequiredTrackedBuffs()` returning table entries instead of plain strings (filtered to learned talents) so `/jjh setup` works cleanly on Warlocks.
+
 ## v2.9.9 (2026-12-28)
 
 ### Priest Spec-Adaptive Hand-Painted Art (`Media\Priest\` + `Classes\Priest.lua`)
