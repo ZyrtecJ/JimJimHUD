@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.9.7 (2026-12-28)
+
+### Mage Hand-Painted Crystalline Frostfire Spire Art (`Media\Mage\` + `Classes\Mage.lua`)
+- Replaced the procedural Mage edge textures with hand-painted classic Blizzard-style **Crystalline Frostfire Spire** ornaments (`MageArcaneLeft.tga` / `MageArcaneRight.tga`): glacial frost-blue ice crystals above and molten-gold/ember fire runes below meeting at a swirling frostfire crystal nexus fitted to the thin curved HUD arcs.
+- Built a silhouette-matched grayscale additive **Elemental / Proc Burst Glow** layer (`MageBurstLeft.tga` / `MageBurstRight.tga`) so per-school bursts (Hot Streak, Fingers of Frost, Clearcasting, Combustion, Ice Block, Counterspell, Arcane Power) hug the new spire cleanly.
+- Brightened the Frostfire Spire during `/jjh test` and Edit Mode out of combat (`0.90` base alpha vs `0.42` idle OOC) and updated the toggle label to **Frostfire Spire & Burst art**.
+
 ## v2.9.6 (2026-12-27)
 
 ### Hunter Hand-Painted Stalker's Crest Art (`Media\Hunter\` + `Classes\Hunter.lua`)

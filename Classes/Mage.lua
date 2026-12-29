@@ -1906,9 +1906,9 @@ function M:OnUpdate(elapsed)
         state.pulsePhase = state.pulsePhase + elapsed * 3.0
         local frostBreathe = 0.5 + 0.5 * math.sin(state.pulsePhase * 0.7)
         local fireFlicker  = 0.5 + 0.5 * math.sin(state.pulsePhase * 1.9 + 1.1)
-        local baseA = HUD.inCombat and 0.86 or 0.36
-        self.artLeft:SetAlpha(math.min(1, (baseA + 0.14 * frostBreathe) * dAlpha))
-        self.artRight:SetAlpha(math.min(1, (baseA + 0.16 * fireFlicker) * dAlpha))
+        local baseA = (HUD.inCombat or HUD.testMode or state.editShown) and 0.90 or 0.42
+        self.artLeft:SetAlpha(math.min(1, (baseA + 0.10 * frostBreathe) * dAlpha))
+        self.artRight:SetAlpha(math.min(1, (baseA + 0.10 * fireFlicker) * dAlpha))
 
         local pAge = now - (state.surgeStart or 0)
         if state.surgeStart > 0 and pAge >= 0 and pAge < state.surgeDur then
@@ -2059,7 +2059,7 @@ function M:BuildSidebarTabs(O)
         O.CreateSectionHeader(p, "Core Display & Living Artwork", 0, -4, 452)
         O.CreateToggle(p, "Left Mana Arc", "Secret-safe curved Mana gauge + ticks.", 0, -26, 214, function() return db.showManaArc end, function(v) db.showManaArc = v; M:ApplyLayout() end)
         O.CreateToggle(p, "Right Cast/Shield Arc", "Cast/channel bar & Ice Barrier timer.", 234, -26, 214, function() return db.showCastArc end, function(v) db.showCastArc = v; M:ApplyLayout() end)
-        O.CreateToggle(p, "Frost & Fire artwork", "Edge-aligned dual-elemental crystals & flames.", 0, -54, 214, function() return db.showClassArt end, function(v) db.showClassArt = v; M:ApplyLayout() end)
+        O.CreateToggle(p, "Frostfire Spire & Burst art", "Toggle Frostfire Spire art & elemental surges.", 0, -54, 214, function() return db.showClassArt end, function(v) db.showClassArt = v; M:ApplyLayout() end)
         O.CreateToggle(p, "Status row", "Armor, Int, Ice Barrier, Mana Gem & Evo.", 234, -54, 214, function() return db.showStatusRow end, function(v) db.showStatusRow = v; M:ApplyLayout() end)
 
         O.CreateSectionHeader(p, "Mana Thresholds & Hardcore Survival", 0, -92, 452)
