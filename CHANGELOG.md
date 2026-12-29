@@ -1,5 +1,14 @@
 # Changelog
 
+## v2.9.8 (2026-12-28)
+
+### Rogue Hand-Painted Nightslayer & Venomfang Twin Daggers (`Media\Rogue\` + `Classes\Rogue.lua`)
+- Replaced the procedural Rogue edge textures with hand-painted asymmetric Blizzard-style twin daggers:
+  - **Left (`RogueBladeLeft.tga`)**: Purple shadow dagger pointing **DOWN** — dark-silver winged guard, glowing royal-purple shadow crystal, and violet-runed curved blade.
+  - **Right (`RogueBladeRight.tga`)**: Green venom dagger pointing **UP** — dark-bronze fanged guard, emerald crystal, and neon-emerald poison-veined fang blade.
+- Built silhouette-matched grayscale additive **Slash Surge / 5-CP Glow** layers (`RogueSurgeLeft.tga` / `RogueSurgeRight.tga`) hugging each dagger cleanly.
+- Brightened the twin daggers during `/jjh test` and Edit Mode out of combat (`0.90` base alpha vs `0.42` idle OOC) and updated the toggle label to **Twin Daggers & Surge art**.
+
 ## v2.9.7 (2026-12-28)
 
 ### Mage Hand-Painted Crystalline Frostfire Spire Art (`Media\Mage\` + `Classes\Mage.lua`)

@@ -2452,9 +2452,9 @@ function RG:OnUpdate(elapsed)
         local dAlpha = (JimJimHUDDB and JimJimHUDDB.designAlpha) or 0.90
         state.pulsePhase = state.pulsePhase + elapsed * 2.6
         local breathe = 0.5 + 0.5 * math.sin(state.pulsePhase * 0.7)
-        local baseA = HUD.inCombat and 0.88 or 0.36
-        self.artLeft:SetAlpha(math.min(1, (baseA + 0.12 * breathe) * dAlpha))
-        self.artRight:SetAlpha(math.min(1, (baseA + 0.12 * breathe) * dAlpha))
+        local baseA = (HUD.inCombat or HUD.testMode or state.editShown) and 0.90 or 0.42
+        self.artLeft:SetAlpha(math.min(1, (baseA + 0.10 * breathe) * dAlpha))
+        self.artRight:SetAlpha(math.min(1, (baseA + 0.10 * breathe) * dAlpha))
         local pAge = now - (state.surgeStart or 0)
         if state.surgeStart > 0 and pAge >= 0 and pAge < state.surgeDur then
             local p = pAge / state.surgeDur
@@ -2577,7 +2577,7 @@ function RG:BuildSidebarTabs(O)
         O.CreateDropdown(p, "Color scheme", "Nightman Purple, Rogue Gold, or Venom.", 0, -26, 224,
             { { value = "nightman", label = "Nightman Purple" }, { value = "gold", label = "Rogue Gold" }, { value = "venom", label = "Venom Emerald" } },
             function() return ch.scheme or "nightman" end, function(v) ch.scheme = v; RG:ApplyLayout() end)
-        O.CreateToggle(p, "Shadowsteel Daggers", "Edge-aligned daggers & slash surges.", 234, -26, 214, function() return db.showClassArt end, function(v) db.showClassArt = v; RG:ApplyLayout() end)
+        O.CreateToggle(p, "Twin Daggers & Surge art", "Purple shadow dagger (left) & green venom dagger (right).", 234, -26, 214, function() return db.showClassArt end, function(v) db.showClassArt = v; RG:ApplyLayout() end)
         O.CreateToggle(p, "Left Energy Arc", "Secret-safe curved Energy gauge.", 0, -56, 214, function() return db.showEnergyArc end, function(v) db.showEnergyArc = v; RG:ApplyLayout() end)
         O.CreateToggle(p, "Right Buff Arc", "Outer right arc: SnD / spec upkeep.", 234, -56, 214, function() return db.showBuffArc end, function(v) db.showBuffArc = v; RG:ApplyLayout() end)
         O.CreateToggle(p, "Inner Burst / Spec Arc", "Inner right arc: BF/AR, Venom/Envenom, DM/GS.", 0, -84, 240, function() return db.showBurstArc ~= false end, function(v) db.showBurstArc = v; RG:ApplyLayout() end)
@@ -2642,7 +2642,7 @@ function RG:BuildSidebarTabs(O)
 end
 
 function RG:PrintDebug()
-    HUD:Print(string.format("Rogue v2.9.2: Spec=%s Scheme=%s CP=%d(secret=%s) MH=%s(%dch) OH=%s(%dch) CC=%d Eye=%s",
+    HUD:Print(string.format("Rogue v2.9.8: Spec=%s Scheme=%s CP=%d(secret=%s) MH=%s(%dch) OH=%s(%dch) CC=%d Eye=%s",
         tostring(state.spec), tostring(GetCharDB().scheme), state.cpKnown, tostring(state.cpSecret),
         tostring(state.mhPoison), state.mhCharges, tostring(state.ohPoison), state.ohCharges,
         #state.ccActive, tostring(state.stealthLevel)))
