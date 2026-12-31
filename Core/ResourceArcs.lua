@@ -14,6 +14,35 @@ local POWER_COLORS = {
     [6] = { 0.25, 0.82, 0.95 }, -- Runic Power
 }
 
+local BUILTIN_MANA_CLASSES = {
+    MAGE = true, WARLOCK = true, PRIEST = true, SHAMAN = true, HUNTER = true, DRUID = true,
+}
+
+function RA:ShouldHidePowerArc()
+    local pType = UnitPowerType and UnitPowerType("player") or 0
+    if C.IsSecret(pType) then pType = 0 end
+    if pType ~= 0 then return false end
+    local m = HUD.activeModule
+    if m then
+        if m.manaArc and m.manaArc.IsShown then
+            return m.manaArc:IsShown() == true
+        end
+        if m.resArc and m.resArc.IsShown then
+            return m.resArc:IsShown() == true
+        end
+        return false
+    end
+    local _, cls = UnitClass("player")
+    return BUILTIN_MANA_CLASSES[cls] == true
+end
+
+function RA:SyncPowerArcVisibility()
+    if not self.powerArc then return false end
+    local hide = self:ShouldHidePowerArc()
+    self.powerArc:SetShown(not hide)
+    return not hide
+end
+
 function RA:Init(anchor)
     self.anchor = anchor
     self.container = CreateFrame("Frame", "JimJimHUDResourceArcs", anchor)
@@ -67,6 +96,7 @@ function RA:Init(anchor)
     ev:RegisterUnitEvent("UNIT_POWER_UPDATE", "player")
     ev:RegisterUnitEvent("UNIT_MAXPOWER", "player")
     ev:RegisterUnitEvent("UNIT_DISPLAYPOWER", "player")
+    ev:RegisterEvent("UPDATE_SHAPESHIFT_FORM")
     ev:SetScript("OnEvent", function()
         RA:Refresh()
     end)
@@ -99,6 +129,7 @@ function RA:ApplyLayout()
     end
     self.healthArc.labelText:SetText("")
     self.powerArc.labelText:SetText("")
+    self:SyncPowerArcVisibility()
 end
 
 function RA:UpdateTestMode(t)
@@ -117,10 +148,12 @@ function RA:UpdateTestMode(t)
     self.healthArc:SetValue(hp)
     self.healthArc.valueText:SetText(string.format("%d%%", math.floor(hp * 100 + 0.5)))
 
-    self.powerArc:SetNativeMode(false)
-    self.powerArc:SetColor(0.24, 0.56, 1.00)
-    self.powerArc:SetValue(mp)
-    self.powerArc.valueText:SetText(string.format("%d%%", math.floor(mp * 100 + 0.5)))
+    if self:SyncPowerArcVisibility() then
+        self.powerArc:SetNativeMode(false)
+        self.powerArc:SetColor(0.24, 0.56, 1.00)
+        self.powerArc:SetValue(mp)
+        self.powerArc.valueText:SetText(string.format("%d%%", math.floor(mp * 100 + 0.5)))
+    end
 end
 
 function RA:Refresh()
@@ -163,6 +196,7 @@ function RA:Refresh()
     end
 
     -- Power (secret-value safe via native masked StatusBar passthrough!)
+    if not self:SyncPowerArcVisibility() then return end
     local pType = UnitPowerType and UnitPowerType("player") or 0
     if C.IsSecret(pType) then pType = 0 end
     local pc = POWER_COLORS[pType] or POWER_COLORS[0]
@@ -194,5 +228,7 @@ end
 function RA:UpdateAnimation(elapsed)
     if not self.container or not self.container:IsShown() then return end
     self.healthArc:UpdateAnimation(elapsed)
-    self.powerArc:UpdateAnimation(elapsed)
+    if self:SyncPowerArcVisibility() then
+        self.powerArc:UpdateAnimation(elapsed)
+    end
 end

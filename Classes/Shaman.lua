@@ -177,7 +177,7 @@ local state = {
     hasOH = false,
     racialDef = nil, racialByName = nil, racialActive = false, racialName = nil, racialEnd = 0, racialDur = 10, racialColor = THEME.cyan,
     activeShield = nil, shieldCharges = 0,
-    mwStacks = 0, hasMW = false,
+    mwStacks = 0, hasMW = false, prevMWStacks = 0, mwPreview = false, mwPreviewTime = 0,
     hasClearcasting = false,
     weaponEnchant = { mh = { has = false, expirationMs = 0 }, oh = { has = false, expirationMs = 0 } },
     totemState = { {}, {}, {}, {} },
@@ -306,7 +306,7 @@ local function RefreshKnownSpells()
     end
     if not FindEntry(state.knownUtils, cdb.preferredUtility) then cdb.preferredUtility = state.knownUtils[1] and state.knownUtils[1].name or nil end
 
-    state.hasMW = C.HasTalentByName("Maelstrom Weapon")
+    state.hasMW = C.HasTalentByName("Maelstrom Weapon") or C.IsSpellIDKnown(408498) or C.IsSpellIDKnown(408505)
 end
 
 -- Totem Sets (1/2/3)
@@ -564,21 +564,19 @@ function S:Init(anchor)
     self.purgeTile = MakeIconTile(tgtRoot, "JJHShmPurgeTile", 40, THEME.gold)
     self.purgeTile:SetPoint("LEFT", 48, 0); self.purgeTile.icon:SetTexture("Interface\\Icons\\Spell_Nature_Purge")
 
-    -- 4. Main Tracking Group (Shields, Weapon Imbue, Maelstrom Weapon, Shocks, Spec Abilities)
+    -- 4. Main Tracking Group (Shields, Weapon Imbue, Shocks, Spec Abilities)
     local mainRoot = CreateFrame("Frame", "JJHShmMainRoot", self.root)
-    mainRoot:SetSize(250, 92)
+    mainRoot:SetSize(206, 92)
     mainRoot:SetPoint("CENTER", UIParent, "CENTER", 0, 134)
     self.mainRoot = mainRoot
     self.shieldTile = MakeIconTile(mainRoot, "JJHShmShieldTile", 38, THEME.cyan)
     self.shieldTile:SetPoint("TOPLEFT", 0, 0)
     self.imbueTile = MakeIconTile(mainRoot, "JJHShmImbueTile", 38, THEME.air)
     self.imbueTile:SetPoint("TOPLEFT", 44, 0)
-    self.mwTile = MakeIconTile(mainRoot, "JJHShmMWTile", 38, THEME.maelstrom)
-    self.mwTile:SetPoint("TOPLEFT", 88, 0); self.mwTile.icon:SetTexture("Interface\\Icons\\Spell_Shaman_MaelstromWeapon")
     self.shockTiles = {}
     for i, spName in ipairs(SHOCK_SPELLS) do
         local t = MakeIconTile(mainRoot, nil, 32, THEME.cyan)
-        t:SetPoint("TOPLEFT", 136 + (i - 1) * 36, -3)
+        t:SetPoint("TOPLEFT", 92 + (i - 1) * 36, -3)
         self.shockTiles[i] = { frame = t, name = spName }
     end
     self.abilityTiles = {}
@@ -589,10 +587,49 @@ function S:Init(anchor)
         self.abilityTiles[i] = t
     end
 
+    -- 4b. Dedicated Top-of-HUD 5-Point Maelstrom Weapon Tracker
+    local mwBar = CreateFrame("Frame", "JJHShmMWBar", self.root)
+    mwBar:SetSize(224, 40)
+    mwBar:SetPoint("CENTER", UIParent, "CENTER", 0, 196)
+    mwBar.label = mwBar:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    mwBar.label:SetPoint("TOP", mwBar, "TOP", 0, 0)
+    mwBar.label:SetShadowOffset(1, -1); mwBar.label:SetShadowColor(0, 0, 0, 1)
+    mwBar.label:SetText("MAELSTROM")
+    mwBar.pips = {}
+    for i = 1, 5 do
+        local pip = CreateFrame("Frame", nil, mwBar, C.BACKDROP_TEMPLATE)
+        pip:SetSize(38, 14)
+        pip:SetPoint("TOPLEFT", 5 + (i - 1) * 44, -17)
+        if pip.SetBackdrop then
+            pip:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+            pip:SetBackdropColor(0.04, 0.07, 0.12, 0.90)
+            pip:SetBackdropBorderColor(0.18, 0.42, 0.56, 0.85)
+        end
+        pip.glow = pip:CreateTexture(nil, "BACKGROUND", nil, -1)
+        pip.glow:SetTexture(HUD.MEDIA_PATH .. "SleekSpark")
+        pip.glow:SetBlendMode("ADD")
+        pip.glow:SetSize(68, 36)
+        pip.glow:SetPoint("CENTER")
+        pip.glow:SetAlpha(0)
+        pip.fill = pip:CreateTexture(nil, "ARTWORK")
+        pip.fill:SetTexture("Interface\\Buttons\\WHITE8X8")
+        pip.fill:SetPoint("TOPLEFT", 2, -2)
+        pip.fill:SetPoint("BOTTOMRIGHT", -2, 2)
+        pip.fill:Hide()
+        mwBar.pips[i] = pip
+    end
+    if HUD.AttachIconTooltip then
+        HUD:AttachIconTooltip(mwBar, function()
+            return { spellName = "Maelstrom Weapon", title = "Maelstrom Weapon", desc = "Tracks stacks 1–5; triggers lightning surge at 5 stacks." }
+        end)
+    end
+    mwBar:Hide()
+    self.mwBar = mwBar
+
     -- 5. Windfury Proc Alert Banner
     local wfF = CreateFrame("Frame", "JJHShmWFAlert", self.root)
     wfF:SetSize(240, 48)
-    wfF:SetPoint("CENTER", UIParent, "CENTER", 0, 210)
+    wfF:SetPoint("CENTER", UIParent, "CENTER", 0, 244)
     wfF:Hide()
     local wfIc = wfF:CreateTexture(nil, "ARTWORK"); wfIc:SetSize(32, 32); wfIc:SetPoint("LEFT", 28, 0); wfIc:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     local wfTxt = wfF:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge"); wfTxt:SetPoint("LEFT", wfIc, "RIGHT", 8, 0); wfTxt:SetShadowOffset(2, -2)
@@ -617,9 +654,10 @@ function S:Init(anchor)
 
     -- Register Edit Mode Elements
     EM:RegisterElement("shmTotems", { frame = totRoot, label = "Totem Bar", settingsTab = "shm_totems", getDefaultPos = function() return 0, -144 end, onEditToggle = function(a) state.editShown = a; HUD:WakeUpdate() end })
-    EM:RegisterElement("shmMain", { frame = mainRoot, label = "Shields/Imbue/MW/Shocks", settingsTab = "shm_core", getDefaultPos = function() return 0, 134 end })
+    EM:RegisterElement("shmMain", { frame = mainRoot, label = "Shields/Imbue/Shocks", settingsTab = "shm_core", getDefaultPos = function() return 0, 134 end })
+    EM:RegisterElement("shmMW", { frame = mwBar, label = "Maelstrom Weapon (5)", settingsTab = "shm_core", getDefaultPos = function() return 0, 196 end })
     EM:RegisterElement("shmTarget", { frame = tgtRoot, label = "Target (FS & Purge)", settingsTab = "shm_target", getDefaultPos = function() return 142, 42 end })
-    EM:RegisterElement("shmWF", { frame = wfF, label = "Windfury Alert", settingsTab = "shm_wf", getDefaultPos = function() return 0, 210 end, onEditToggle = function(a) if a then wfF.text:SetText("Windfury!"); wfF:Show() elseif not state.prevWF then wfF:Hide() end end })
+    EM:RegisterElement("shmWF", { frame = wfF, label = "Windfury Alert", settingsTab = "shm_wf", getDefaultPos = function() return 0, 244 end, onEditToggle = function(a) if a then wfF.text:SetText("Windfury!"); wfF:Show() elseif not state.prevWF then wfF:Hide() end end })
     EM:RegisterElement("shmTremor", { frame = trF, label = "Tremor Warning", settingsTab = "shm_wf", getDefaultPos = function() return -148, 42 end })
     EM:RegisterElement("shmUtil", { frame = utilRoot, label = "Utility & Reagents", settingsTab = "shm_util", getDefaultPos = function() return 148, -42 end })
 
@@ -720,7 +758,7 @@ function S:ApplyLayout()
 end
 
 function S:IsIdle()
-    if HUD.testMode or state.editShown or state.prevWF or state.prevPurge or state.prevTremor then return false end
+    if HUD.testMode or state.editShown or state.prevWF or state.prevPurge or state.prevTremor or state.mwPreview or state.mwStacks > 0 then return false end
     local now = GetTime()
     if state.pulseStart > 0 and (now - state.pulseStart) < state.pulseDur then return false end
     if now < state.wfUntil or state.tremorWarn or state.purgeReady then return false end
@@ -870,17 +908,62 @@ function S:OnUpdate(elapsed)
         self.imbueTile:Hide()
     end
 
-    if db.showMaelstrom and (state.hasMW or HUD.testMode or state.editShown) then
-        local stacks = HUD.testMode and 5 or state.mwStacks
-        self.mwTile.num:SetText(stacks > 0 and tostring(stacks) or "")
-        self.mwTile.num:SetTextColor(stacks >= 5 and 1 or 0.85, stacks >= 5 and 0.82 or 0.95, stacks >= 5 and 0.25 or 1)
-        self.mwTile.bar:Show(); self.mwTile.bar:SetValue(stacks / 5)
-        self.mwTile.bar:SetStatusBarColor(stacks >= 5 and 1 or THEME.cyan[1], stacks >= 5 and 0.82 or THEME.cyan[2], stacks >= 5 and 0.25 or THEME.cyan[3])
-        self.mwTile.glow:SetVertexColor(THEME.arcWhite[1], THEME.arcWhite[2], THEME.arcWhite[3])
-        self.mwTile.glow:SetAlpha(stacks >= 5 and (0.55 + 0.4 * math.sin(now * 8)) or 0)
-        self.mwTile:Show()
+    local mwDisplayStacks = 0
+    if HUD.testMode or state.mwPreview then
+        state.mwPreviewTime = state.mwPreviewTime + elapsed
+        local step = math.floor((state.mwPreviewTime / 0.55) % 7) + 1
+        mwDisplayStacks = math.min(5, step)
+        if mwDisplayStacks >= 5 and (state.prevMWStacks or 0) < 5 then
+            TriggerStormPulse(THEME.arcWhite, 1.05)
+        end
+        state.prevMWStacks = mwDisplayStacks
     else
-        self.mwTile:Hide()
+        state.mwPreviewTime = 0
+        mwDisplayStacks = state.mwStacks or 0
+        if mwDisplayStacks >= 5 and (state.prevMWStacks or 0) < 5 then
+            TriggerStormPulse(THEME.arcWhite, 1.05)
+        end
+        state.prevMWStacks = mwDisplayStacks
+    end
+
+    if db.showMaelstrom ~= false and (state.hasMW or mwDisplayStacks > 0 or state.mwPreview or HUD.testMode or state.editShown) then
+        local showStacks = (state.editShown and mwDisplayStacks == 0) and 5 or mwDisplayStacks
+        local full = (showStacks >= 5)
+        for i = 1, 5 do
+            local pip = self.mwBar.pips[i]
+            local lit = (i <= showStacks)
+            if lit then
+                pip.fill:Show()
+                if full then
+                    pip.fill:SetColorTexture(1.00, 0.86, 0.28, 1.0)
+                    if pip.SetBackdropBorderColor then pip:SetBackdropBorderColor(1.00, 0.90, 0.36, 1.0) end
+                    pip.glow:SetVertexColor(THEME.arcWhite[1], THEME.arcWhite[2], THEME.arcWhite[3])
+                    pip.glow:SetAlpha(0.60 + 0.35 * math.sin(now * 9))
+                else
+                    pip.fill:SetColorTexture(0.18, 0.88, 0.96, 1.0)
+                    if pip.SetBackdropBorderColor then pip:SetBackdropBorderColor(0.32, 0.92, 1.00, 0.95) end
+                    pip.glow:SetVertexColor(THEME.cyan[1], THEME.cyan[2], THEME.cyan[3])
+                    pip.glow:SetAlpha(0.35)
+                end
+            else
+                pip.fill:Hide()
+                if pip.SetBackdropBorderColor then pip:SetBackdropBorderColor(0.18, 0.34, 0.46, 0.72) end
+                pip.glow:SetAlpha(0)
+            end
+        end
+        if full then
+            self.mwBar.label:SetText("MAELSTROM READY!")
+            self.mwBar.label:SetTextColor(1.0, 0.88, 0.30)
+        elseif showStacks > 0 then
+            self.mwBar.label:SetText(string.format("MAELSTROM  %d / 5", showStacks))
+            self.mwBar.label:SetTextColor(0.40, 0.94, 1.0)
+        else
+            self.mwBar.label:SetText("MAELSTROM")
+            self.mwBar.label:SetTextColor(0.55, 0.72, 0.82)
+        end
+        self.mwBar:Show()
+    else
+        self.mwBar:Hide()
     end
 
     -- Shocks (CD, range red tint, OOM blue tint)
@@ -975,7 +1058,9 @@ function S:OnUpdate(elapsed)
             self.boltLeft:SetVertexColor(pc[1], pc[2], pc[3]); self.boltLeft:SetAlpha(a)
             self.boltRight:SetSize(256 * sc * exp, 512 * sc * exp); self.boltRight:ClearAllPoints(); self.boltRight:SetPoint("LEFT", self.root, "CENTER", off + drift, 0)
             self.boltRight:SetVertexColor(pc[1], pc[2], pc[3]); self.boltRight:SetAlpha(a)
-        elseif state.mwStacks >= 5 and HUD.inCombat then
+        elseif (state.mwStacks >= 5 and HUD.inCombat) or ((HUD.testMode or state.mwPreview) and mwDisplayStacks >= 5) then
+            self.boltLeft:SetSize(256 * sc, 512 * sc); self.boltLeft:ClearAllPoints(); self.boltLeft:SetPoint("RIGHT", self.root, "CENTER", -off, 0)
+            self.boltRight:SetSize(256 * sc, 512 * sc); self.boltRight:ClearAllPoints(); self.boltRight:SetPoint("LEFT", self.root, "CENTER", off, 0)
             local f = 0.4 + 0.45 * math.abs(math.sin(now * 9))
             self.boltLeft:SetVertexColor(THEME.arcWhite[1], THEME.arcWhite[2], THEME.arcWhite[3]); self.boltLeft:SetAlpha(f * dAlpha)
             self.boltRight:SetVertexColor(THEME.arcWhite[1], THEME.arcWhite[2], THEME.arcWhite[3]); self.boltRight:SetAlpha(f * dAlpha)
@@ -995,11 +1080,12 @@ end
 function S:OnSpecChanged() state.spec = SD.GetEffectiveSpec(); RefreshKnownSpells(); self:BindTotemButtons(); self:ApplyLayout() end
 function S:OnSpellsOrTalentsChanged() state.spec = SD.GetEffectiveSpec(); RefreshKnownSpells(); self:BindTotemButtons(); self:ApplyLayout() end
 function S:OnCombatChanged(inCombat) if not inCombat then SyncBuffs(); SyncTotems() end end
-function S:OnTestModeChanged(on) if not on then state.prevWF = false; state.prevPurge = false; state.prevTremor = false end end
+function S:OnTestModeChanged(on) if not on then state.prevWF = false; state.prevPurge = false; state.prevTremor = false; state.mwPreview = false; state.mwPreviewTime = 0 end end
 
 function S:HandleSlashCommand(cmd, arg)
     arg = (arg or ""):lower()
     if cmd == "wf" and arg == "test" then TriggerWFAlert("weapon"); return true
+    elseif cmd == "mw" and arg == "test" then state.mwPreview = not state.mwPreview; state.mwPreviewTime = 0; state.prevMWStacks = 0; HUD:WakeUpdate(); return true
     elseif cmd == "purge" and arg == "test" then state.prevPurge = not state.prevPurge; HUD:WakeUpdate(); return true
     elseif cmd == "set" then local n = tonumber(arg); if n and n >= 1 and n <= 3 then self:LoadTotemSet(n) end; return true
     elseif cmd == "tremor" then
@@ -1048,9 +1134,10 @@ function S:BuildSidebarTabs(O)
             { { value = "NEVER", label = "Never" }, { value = "2PLUS", label = "2+ charges" } },
             function() return db.shieldIdleWhen end, function(v) db.shieldIdleWhen = v end)
         O.CreateToggle(p, "Show Weapon Imbue", "MH timer + OH! dual-wield warning.", 0, -54, 214, function() return db.showImbue end, function(v) db.showImbue = v end)
-        O.CreateToggle(p, "Show Maelstrom Weapon", "5-stack cyan bar & pop at five.", 234, -54, 214, function() return db.showMaelstrom end, function(v) db.showMaelstrom = v end)
+        O.CreateToggle(p, "Show Maelstrom Weapon", "Top 5-point Maelstrom tracker & surge at 5.", 234, -54, 214, function() return db.showMaelstrom end, function(v) db.showMaelstrom = v; HUD:WakeUpdate() end)
         O.CreateToggle(p, "Show Mana Arc", "Secret-safe left Mana gauge.", 0, -82, 214, function() return db.showManaArc end, function(v) db.showManaArc = v; S:ApplyLayout() end)
         O.CreateStepper(p, "Low Mana %", "Pulse violet below this %.", 234, -82, 214, 10, 50, 5, "%d%%", function() return db.lowManaPct end, function(v) db.lowManaPct = v end)
+        O.CreateActionButton(p, "Preview Maelstrom", 0, -116, 156, 24, function() state.mwPreview = not state.mwPreview; state.mwPreviewTime = 0; state.prevMWStacks = 0; HUD:WakeUpdate() end)
     end)
     O.AddTab("shm_target", "Target (FS & Purge)", "Interface\\Icons\\Spell_Nature_Purge", function(p)
         O.CreateSectionHeader(p, "Target Tracking", 0, -4, 452)

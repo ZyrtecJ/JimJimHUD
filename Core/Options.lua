@@ -628,7 +628,7 @@ local function BuildGeneralSpecTab(panel)
         function(v) JimJimHUDDB.showIconTooltips = v end)
 
     O.CreateSectionHeader(panel, "Optional Outer Health & Mana Arcs", 0, -204, 452)
-    O.CreateToggle(panel, "Show Health & Mana Arcs", "Off by default. Outer curved bars hugging both sides.", 0, -226, 214,
+    O.CreateToggle(panel, "Show Health & Mana Arcs", "Off by default. Outer curved HP/Power bars (auto-hides right Mana bar if your class already shows Mana).", 0, -226, 214,
         function() return JimJimHUDDB.showResourceArcs == true end,
         function(v) JimJimHUDDB.showResourceArcs = v; HUD:ApplyLayout() end)
     O.CreateToggle(panel, "Show Resource % Text", "Show percentage/value text on outer bars.", 234, -226, 214,

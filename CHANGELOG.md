@@ -1,5 +1,16 @@
 # Changelog
 
+## v2.9.13 (2026-12-30)
+
+### No Duplicate Right Mana Arc (`Core\ResourceArcs.lua` + `Core\Core.lua` + `Core\Options.lua`)
+- When **Show Health & Mana Arcs** is enabled and a class's active primary power is **Mana** with a built-in left Mana arc (Mage, Warlock, Priest, Shaman, Hunter, and Druid in Mana forms), the outer right-side Mana arc now auto-hides so Mana is never shown twice.
+- Keeps the outer left Health arc visible, keeps Paladin's outer right Mana arc visible (no built-in Mana arc), and automatically brings back the outer right Mana arc whenever a user turns off their class's built-in Mana arc or shifts into Cat/Bear form.
+
+### Shaman 5-Point Maelstrom Weapon Top Tracker (`Classes\Shaman.lua`)
+- Replaced the small single `38×38` Maelstrom icon inside the main row with a dedicated **5-point Maelstrom Weapon tracker** (`JJHShmMWBar`, Edit Mode **Maelstrom Weapon (5)**) at the top of the HUD (`0, 196`).
+- Each stack lights up an individual storm-energy pip (`1–4` bright cyan, `5/5` pulsing storm-gold with **"MAELSTROM READY!"**), fires the storm-surge burst + crackling lightning collar loop when hitting 5 stacks, and tightens the remaining Shield / Imbue / Shocks row with no blank gap.
+- Nudged the Windfury alert banner slightly higher (`0, 244`), broadened Maelstrom detection to check spell IDs `408498` / `408505`, and added live `1 → 5` cycling in `/jjh test`, `/jjh mw test`, and a **Preview Maelstrom** button under **Shields, Imbue & MW**.
+
 ## v2.9.12 (2026-12-29)
 
 ### Druid 6-Form Hand-Painted Blizzard Art Suite — 9/9 Classes Complete! (`Media\Druid\` + `Classes\Druid.lua`)

@@ -263,11 +263,11 @@ function HUD:ApplyLayout()
     if not self.anchor then return end
     self.anchor:SetScale(JimJimHUDDB.scale or 1.0)
     self:RestoreAnchorPosition()
-    if self.ResourceArcs then self.ResourceArcs:ApplyLayout() end
     if self.SwingTimer then self.SwingTimer:ApplyStyle() end
     if self.activeModule and self.activeModule.ApplyLayout then
         self.activeModule:ApplyLayout()
     end
+    if self.ResourceArcs then self.ResourceArcs:ApplyLayout() end
     self:UpdateVisibilityAndAlpha()
     self:WakeUpdate()
 end
