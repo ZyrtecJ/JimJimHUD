@@ -138,6 +138,10 @@ local DEFAULT_TREMOR_MOBS = {
     ["magmadar"] = true, ["hakkar"] = true, ["kel'thuzad"] = true,
 }
 
+local MW_BUFF_IDS = { [408505] = true, [53817] = true }
+local TIMER_REMAINING = (Enum and Enum.StatusBarTimerDirection and Enum.StatusBarTimerDirection.RemainingTime) or 1
+local TIMER_IMMEDIATE = (Enum and Enum.StatusBarInterpolation and Enum.StatusBarInterpolation.Immediate) or 0
+
 local DEFAULT_CLASS_DB = {
     showClassArt = true,
     showManaArc = true,
@@ -178,6 +182,7 @@ local state = {
     racialDef = nil, racialByName = nil, racialActive = false, racialName = nil, racialEnd = 0, racialDur = 10, racialColor = THEME.cyan,
     activeShield = nil, shieldCharges = 0,
     mwStacks = 0, mwExpires = 0, hasMW = false, prevMWStacks = 0, mwPreview = false, mwPreviewTime = 0,
+    mwNativeOK = false, mwNativePending = false,
     hasClearcasting = false,
     weaponEnchant = { mh = { has = false, expirationMs = 0 }, oh = { has = false, expirationMs = 0 } },
     totemState = { {}, {}, {}, {} },
@@ -244,7 +249,7 @@ end
 
 function S:GetRequiredTrackedBuffs()
     local list = {}
-    if C.HasTalentByName("Maelstrom Weapon") then table.insert(list, "Maelstrom Weapon") end
+    if (not state.mwNativeOK) and C.HasTalentByName("Maelstrom Weapon") then table.insert(list, "Maelstrom Weapon") end
     if C.IsSpellKnownByName("Lightning Shield") then table.insert(list, "Lightning Shield") end
     if C.IsSpellKnownByName("Water Shield") then table.insert(list, "Water Shield") end
     if C.HasTalentByName("Elemental Focus") then table.insert(list, "Clearcasting") end
@@ -616,19 +621,70 @@ function S:Init(anchor)
         self.abilityTiles[i] = t
     end
 
-    -- 4b. Dedicated Top-of-HUD 5-Point Maelstrom Weapon Tracker (self-buff, persists OOC!)
+    -- 4b. Dedicated Top-of-HUD 5-Point Maelstrom Weapon Tracker (native AuraContainer, click-through, persists OOC!)
     local mwBar = CreateFrame("Frame", "JJHShmMWBar", UIParent)
     mwBar:SetSize(224, 40)
     mwBar:SetPoint("CENTER", UIParent, "CENTER", 0, 196)
-    mwBar.label = mwBar:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    mwBar.label:SetPoint("TOP", mwBar, "TOP", 0, 0)
+    pcall(mwBar.EnableMouse, mwBar, false)
+    local mwBaseLvl = mwBar:GetFrameLevel()
+
+    -- Layer 1: Empty recessed 5-pip slot backgrounds (respects alphaOOC/hideOOC when 0 stacks)
+    local emptyShell = CreateFrame("Frame", nil, mwBar)
+    emptyShell:SetAllPoints(mwBar)
+    emptyShell:SetFrameLevel(mwBaseLvl + 1)
+    pcall(emptyShell.EnableMouse, emptyShell, false)
+    for i = 1, 5 do
+        local slotBg = CreateFrame("Frame", nil, emptyShell, C.BACKDROP_TEMPLATE)
+        slotBg:SetSize(38, 14)
+        slotBg:SetPoint("TOPLEFT", 5 + (i - 1) * 44, -16)
+        if slotBg.SetBackdrop then
+            slotBg:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+            slotBg:SetBackdropColor(0.04, 0.07, 0.12, 0.88)
+            slotBg:SetBackdropBorderColor(0.18, 0.34, 0.46, 0.72)
+        end
+    end
+    mwBar.emptyShell = emptyShell
+
+    -- Layer 7: Vertical separator masks + hollow crisp borders carving the continuous StatusBar into 5 distinct pips
+    local dividerLayer = CreateFrame("Frame", nil, mwBar)
+    dividerLayer:SetAllPoints(mwBar)
+    dividerLayer:SetFrameLevel(mwBaseLvl + 7)
+    pcall(dividerLayer.EnableMouse, dividerLayer, false)
+    local endCapL = dividerLayer:CreateTexture(nil, "OVERLAY")
+    endCapL:SetSize(4, 16); endCapL:SetPoint("TOPLEFT", 1, -15); endCapL:SetColorTexture(0.02, 0.04, 0.07, 0.96)
+    local endCapR = dividerLayer:CreateTexture(nil, "OVERLAY")
+    endCapR:SetSize(4, 16); endCapR:SetPoint("TOPLEFT", 219, -15); endCapR:SetColorTexture(0.02, 0.04, 0.07, 0.96)
+    for i = 1, 4 do
+        local sep = dividerLayer:CreateTexture(nil, "OVERLAY")
+        sep:SetSize(6, 16)
+        sep:SetPoint("TOPLEFT", 43 + (i - 1) * 44, -15)
+        sep:SetColorTexture(0.02, 0.04, 0.07, 0.96)
+    end
+    for i = 1, 5 do
+        local brd = CreateFrame("Frame", nil, dividerLayer, C.BACKDROP_TEMPLATE)
+        brd:SetSize(38, 14)
+        brd:SetPoint("TOPLEFT", 5 + (i - 1) * 44, -16)
+        if brd.SetBackdrop then
+            brd:SetBackdrop({ edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+            brd:SetBackdropBorderColor(0.26, 0.56, 0.74, 0.85)
+        end
+    end
+    mwBar.dividerLayer = dividerLayer
+
+    -- Layer 9: Preview / Test / Edit Mode / Non-Forever Fallback layer
+    local previewLayer = CreateFrame("Frame", nil, mwBar)
+    previewLayer:SetAllPoints(mwBar)
+    previewLayer:SetFrameLevel(mwBaseLvl + 9)
+    pcall(previewLayer.EnableMouse, previewLayer, false)
+    mwBar.label = previewLayer:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    mwBar.label:SetPoint("TOP", previewLayer, "TOP", 0, 0)
     mwBar.label:SetShadowOffset(1, -1); mwBar.label:SetShadowColor(0, 0, 0, 1)
     mwBar.label:SetText("MAELSTROM")
     mwBar.pips = {}
     for i = 1, 5 do
-        local pip = CreateFrame("Frame", nil, mwBar, C.BACKDROP_TEMPLATE)
+        local pip = CreateFrame("Frame", nil, previewLayer, C.BACKDROP_TEMPLATE)
         pip:SetSize(38, 14)
-        pip:SetPoint("TOPLEFT", 5 + (i - 1) * 44, -17)
+        pip:SetPoint("TOPLEFT", 5 + (i - 1) * 44, -16)
         if pip.SetBackdrop then
             pip:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
             pip:SetBackdropColor(0.04, 0.07, 0.12, 0.90)
@@ -647,6 +703,8 @@ function S:Init(anchor)
         pip.fill:Hide()
         mwBar.pips[i] = pip
     end
+    previewLayer:Hide()
+    mwBar.previewLayer = previewLayer
     mwBar:Hide()
     self.mwBar = mwBar
 
@@ -726,8 +784,198 @@ function S:Init(anchor)
     state.spec = SD.GetEffectiveSpec()
     state.racialDef, state.racialByName = C.GetPlayerRacialInfo()
     RefreshKnownSpells(); SyncMana(); SyncTotems(); SyncBuffs(); SyncReagents()
+    self:SetupNativeMaelstrom()
     self:BindTotemButtons()
     self:ApplyLayout()
+end
+
+local function BuildMWCountFormatter()
+    if not (C_StringUtil and C_StringUtil.CreateNumericRuleFormatter) then return nil end
+    local ok, fmt = pcall(function()
+        local f = C_StringUtil.CreateNumericRuleFormatter()
+        f:SetBreakpoints({
+            { threshold = 0, format = "" },
+            { threshold = 1, format = "|cff66f0ffMAELSTROM  %d / 5|r" },
+            { threshold = 5, format = "|cffffe04dMAELSTROM READY! (%d)|r" },
+        })
+        -- Validate across 0..5 before handing to Blizzard's secure aura update
+        for n = 0, 5 do
+            local txt = f:FormatNumber(n)
+            if type(txt) ~= "string" or C.IsSecret(txt) then
+                error("invalid MW formatter output")
+            end
+        end
+        return f
+    end)
+    return ok and fmt or nil
+end
+
+function S:SyncMWBoltGeometry()
+    if not self.mwBoltHost or not self.root then return end
+    local db = GetDB()
+    local artOn = (JimJimHUDDB.showClassDesign ~= false) and (db.showClassArt ~= false)
+    if not artOn then
+        self.mwBoltHost:SetAlpha(0)
+        return
+    end
+    local R = JimJimHUDDB.arcRadius or 155
+    local sc = R / 155.0
+    local off = 105 * sc
+    local dAlpha = (JimJimHUDDB and JimJimHUDDB.designAlpha) or 0.90
+    self.mwBoltHost:SetAlpha(dAlpha)
+    if self.mwBoltLeft then
+        self.mwBoltLeft:SetSize(256 * sc, 512 * sc)
+        self.mwBoltLeft:ClearAllPoints()
+        self.mwBoltLeft:SetPoint("RIGHT", self.root, "CENTER", -off, 0)
+    end
+    if self.mwBoltRight then
+        self.mwBoltRight:SetSize(256 * sc, 512 * sc)
+        self.mwBoltRight:ClearAllPoints()
+        self.mwBoltRight:SetPoint("LEFT", self.root, "CENTER", off, 0)
+    end
+end
+
+function S:SetupNativeMaelstrom()
+    if state.mwNativeOK or not self.mwBar then return end
+    if InCombatLockdown() then
+        state.mwNativePending = true
+        return
+    end
+    local mwBar = self.mwBar
+    local baseLvl = mwBar:GetFrameLevel()
+    local ok, ac = pcall(function()
+        local c = CreateFrame("AuraContainer", "JJHShmMWAuraContainer", mwBar, "CustomAuraContainerTemplate")
+        c:SetAllPoints(mwBar)
+        c:SetUnit("player")
+        pcall(c.EnableMouse, c, false)
+
+        -- Slot 1: Real-time 5-pip application bar, 30s drain bar & stack label
+        c:AddAuraSlot("mw-stacks", "HELPFUL", {
+            candidateFilters = { includeSpellIDs = MW_BUFF_IDS },
+            initializeFrame = function(button)
+                button:SetAllPoints(c)
+                pcall(button.EnableMouse, button, false)
+
+                local bar = CreateFrame("StatusBar", nil, button)
+                bar:SetSize(220, 12)
+                bar:SetPoint("TOPLEFT", button, "TOPLEFT", 2, -17)
+                bar:SetFrameLevel(baseLvl + 2)
+                bar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+                bar:SetStatusBarColor(0.18, 0.88, 0.96, 1.0)
+                pcall(button.SetApplicationBar, button, bar, {
+                    minApplications = 0,
+                    maxApplications = 5,
+                    interpolation = TIMER_IMMEDIATE,
+                })
+
+                local dBar = CreateFrame("StatusBar", nil, button)
+                dBar:SetSize(214, 3)
+                dBar:SetPoint("TOPLEFT", button, "TOPLEFT", 5, -33)
+                dBar:SetFrameLevel(baseLvl + 3)
+                dBar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+                dBar:SetStatusBarColor(0.32, 0.94, 1.00, 0.92)
+                local dbg = dBar:CreateTexture(nil, "BACKGROUND")
+                dbg:SetAllPoints(); dbg:SetColorTexture(0.03, 0.06, 0.10, 0.78)
+                pcall(button.SetDurationBar, button, dBar, {
+                    interpolation = TIMER_IMMEDIATE,
+                    direction = TIMER_REMAINING,
+                })
+
+                local lblHost = CreateFrame("Frame", nil, button)
+                lblHost:SetAllPoints(button)
+                lblHost:SetFrameLevel(baseLvl + 8)
+                local fs = lblHost:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+                fs:SetPoint("TOP", lblHost, "TOP", 0, 0)
+                fs:SetShadowOffset(1, -1); fs:SetShadowColor(0, 0, 0, 1)
+                local fmt = BuildMWCountFormatter()
+                pcall(button.SetApplicationCount, button, fs, fmt and { formatter = fmt } or nil)
+            end,
+        })
+
+        -- Slot 2: 5-stack gate driving gold pip overlay, 5 pulsing sparks & Storm Collar lightning in C++
+        c:AddAuraSlot("mw-five", "HELPFUL", {
+            candidateFilters = { includeSpellIDs = MW_BUFF_IDS },
+            initializeFrame = function(button)
+                button:SetAllPoints(c)
+                pcall(button.EnableMouse, button, false)
+
+                local gateBar = CreateFrame("StatusBar", nil, button)
+                gateBar:SetAllPoints(button)
+                gateBar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+                gateBar:SetStatusBarColor(0, 0, 0, 0)
+                gateBar:Hide()
+
+                local okGate = pcall(button.SetApplicationBar, button, gateBar, {
+                    minApplications = 5,
+                    maxApplications = 5,
+                    interpolation = TIMER_IMMEDIATE,
+                })
+                if not okGate then return end
+
+                -- Gold 5-pip fill overlay
+                local goldHost = CreateFrame("Frame", nil, gateBar)
+                goldHost:SetAllPoints(c)
+                goldHost:SetFrameLevel(baseLvl + 4)
+                local goldTex = goldHost:CreateTexture(nil, "ARTWORK")
+                goldTex:SetSize(220, 12)
+                goldTex:SetPoint("TOPLEFT", goldHost, "TOPLEFT", 2, -17)
+                goldTex:SetColorTexture(1.00, 0.86, 0.28, 1.0)
+
+                -- 5 pulsing additive sparks
+                local sparkHost = CreateFrame("Frame", nil, gateBar)
+                sparkHost:SetAllPoints(c)
+                sparkHost:SetFrameLevel(baseLvl + 5)
+                for i = 1, 5 do
+                    local sp = sparkHost:CreateTexture(nil, "OVERLAY")
+                    sp:SetTexture(HUD.MEDIA_PATH .. "SleekSpark")
+                    sp:SetBlendMode("ADD")
+                    sp:SetSize(68, 36)
+                    sp:SetPoint("CENTER", sparkHost, "TOPLEFT", 24 + (i - 1) * 44, -23)
+                    sp:SetVertexColor(THEME.arcWhite[1], THEME.arcWhite[2], THEME.arcWhite[3])
+                    local ag = sp:CreateAnimationGroup()
+                    ag:SetLooping("BOUNCE")
+                    local anim = ag:CreateAnimation("Alpha")
+                    anim:SetFromAlpha(0.30); anim:SetToAlpha(0.95); anim:SetDuration(0.32); anim:SetSmoothing("IN_OUT")
+                    ag:Play()
+                end
+
+                -- Native 5-stack crackling Storm Collar lightning (pure C++ AnimationGroup)
+                local boltHost = CreateFrame("Frame", nil, gateBar)
+                boltHost:SetAllPoints(S.root)
+                boltHost:SetFrameStrata(S.root:GetFrameStrata())
+                boltHost:SetFrameLevel(math.max(1, S.root:GetFrameLevel()))
+                local bL = boltHost:CreateTexture(nil, "BACKGROUND", nil, -5)
+                bL:SetTexture(HUD.MEDIA_PATH .. "Shaman\\ShamanLightningLeft")
+                bL:SetBlendMode("ADD")
+                bL:SetVertexColor(THEME.arcWhite[1], THEME.arcWhite[2], THEME.arcWhite[3])
+                local bR = boltHost:CreateTexture(nil, "BACKGROUND", nil, -5)
+                bR:SetTexture(HUD.MEDIA_PATH .. "Shaman\\ShamanLightningRight")
+                bR:SetBlendMode("ADD")
+                bR:SetVertexColor(THEME.arcWhite[1], THEME.arcWhite[2], THEME.arcWhite[3])
+                for _, bt in ipairs({ bL, bR }) do
+                    local ag = bt:CreateAnimationGroup()
+                    ag:SetLooping("BOUNCE")
+                    local anim = ag:CreateAnimation("Alpha")
+                    anim:SetFromAlpha(0.36); anim:SetToAlpha(0.92); anim:SetDuration(0.26); anim:SetSmoothing("IN_OUT")
+                    ag:Play()
+                end
+                S.mwBoltHost = boltHost
+                S.mwBoltLeft = bL
+                S.mwBoltRight = bR
+            end,
+        })
+        return c
+    end)
+
+    if ok and ac then
+        self.mwNativeContainer = ac
+        state.mwNativeOK = true
+        state.mwNativePending = false
+        self:SyncMWBoltGeometry()
+    else
+        state.mwNativeOK = false
+        state.mwNativePending = false
+    end
 end
 
 function S:BindTotemButtons()
@@ -781,6 +1029,7 @@ function S:ApplyLayout()
     self.totemRoot:SetShown(db.showTotemBar ~= false)
     self.reagentRoot:SetShown(db.showUtility ~= false)
     if self.mwBar then self.mwBar:SetScale(JimJimHUDDB.scale or 1.0) end
+    self:SyncMWBoltGeometry()
 end
 
 function S:IsIdle()
@@ -942,10 +1191,12 @@ function S:OnUpdate(elapsed)
     end
 
     local mwDisplayStacks = 0
-    if HUD.testMode or state.mwPreview then
+    local isMWPreview = HUD.testMode or state.mwPreview or state.editShown
+    local mwEnabled = JimJimHUDDB and JimJimHUDDB.enabled and (db.showMaelstrom ~= false)
+    if isMWPreview then
         state.mwPreviewTime = state.mwPreviewTime + elapsed
         local step = math.floor((state.mwPreviewTime / 0.55) % 7) + 1
-        mwDisplayStacks = math.min(5, step)
+        mwDisplayStacks = (state.editShown and not HUD.testMode and not state.mwPreview) and 5 or math.min(5, step)
         if mwDisplayStacks >= 5 and (state.prevMWStacks or 0) < 5 then
             TriggerStormPulse(THEME.arcWhite, 1.05)
         end
@@ -953,59 +1204,83 @@ function S:OnUpdate(elapsed)
     else
         state.mwPreviewTime = 0
         mwDisplayStacks = state.mwStacks or 0
-        if mwDisplayStacks >= 5 and (state.prevMWStacks or 0) < 5 then
+        if (not state.mwNativeOK) and mwDisplayStacks >= 5 and (state.prevMWStacks or 0) < 5 then
             TriggerStormPulse(THEME.arcWhite, 1.05)
         end
         state.prevMWStacks = mwDisplayStacks
     end
 
-    if JimJimHUDDB and JimJimHUDDB.enabled and db.showMaelstrom ~= false and (state.hasMW or mwDisplayStacks > 0 or state.mwPreview or HUD.testMode or state.editShown) then
-        local showStacks = (state.editShown and mwDisplayStacks == 0) and 5 or mwDisplayStacks
-        local full = (showStacks >= 5)
-        for i = 1, 5 do
-            local pip = self.mwBar.pips[i]
-            local lit = (i <= showStacks)
-            if lit then
-                pip.fill:Show()
-                if full then
-                    pip.fill:SetColorTexture(1.00, 0.86, 0.28, 1.0)
-                    if pip.SetBackdropBorderColor then pip:SetBackdropBorderColor(1.00, 0.90, 0.36, 1.0) end
-                    pip.glow:SetVertexColor(THEME.arcWhite[1], THEME.arcWhite[2], THEME.arcWhite[3])
-                    pip.glow:SetAlpha(0.60 + 0.35 * math.sin(now * 9))
-                else
-                    pip.fill:SetColorTexture(0.18, 0.88, 0.96, 1.0)
-                    if pip.SetBackdropBorderColor then pip:SetBackdropBorderColor(0.32, 0.92, 1.00, 0.95) end
-                    pip.glow:SetVertexColor(THEME.cyan[1], THEME.cyan[2], THEME.cyan[3])
-                    pip.glow:SetAlpha(0.35)
-                end
-            else
-                pip.fill:Hide()
-                if pip.SetBackdropBorderColor then pip:SetBackdropBorderColor(0.18, 0.34, 0.46, 0.72) end
-                pip.glow:SetAlpha(0)
-            end
-        end
-        local mwRem = (HUD.testMode or state.mwPreview) and 28 or ((state.mwExpires and state.mwExpires > now) and (state.mwExpires - now) or 0)
-        local remStr = (mwRem > 0.1) and string.format("  (%.0fs)", mwRem) or ""
-        if full then
-            self.mwBar.label:SetText("MAELSTROM READY!" .. remStr)
-            self.mwBar.label:SetTextColor(1.0, 0.88, 0.30)
-        elseif showStacks > 0 then
-            self.mwBar.label:SetText(string.format("MAELSTROM  %d / 5%s", showStacks, remStr))
-            self.mwBar.label:SetTextColor(0.40, 0.94, 1.0)
-        else
-            self.mwBar.label:SetText("MAELSTROM")
-            self.mwBar.label:SetTextColor(0.55, 0.72, 0.82)
-        end
-        -- Maelstrom is a persistent self-buff: always stay fully visible while stacks > 0 (even OOC or hideOOC)!
+    if mwEnabled and (state.hasMW or mwDisplayStacks > 0 or isMWPreview) then
         local hasEnemyTarget = (JimJimHUDDB.oocShowOnTarget ~= false)
             and UnitExists and UnitExists("target")
             and UnitCanAttack and C.SafeBool(UnitCanAttack("player", "target")) == true
-        local activeView = HUD.inCombat or HUD.isCasting or HUD.testMode or hasEnemyTarget or state.editShown or state.mwPreview or (showStacks > 0)
-        if JimJimHUDDB.hideOOC and (not activeView) then
-            self.mwBar:Hide()
-        else
-            self.mwBar:SetAlpha(activeView and (JimJimHUDDB.alphaCombat or 1.0) or (JimJimHUDDB.alphaOOC or 0.25))
+        local activeView = HUD.inCombat or HUD.isCasting or hasEnemyTarget or isMWPreview
+
+        if state.mwNativeOK and (not isMWPreview) then
+            -- Live real-time mode: Blizzard C++ AuraContainer drives 5 pips, 30s drain bar, label & 5-stack lightning!
+            self.mwBar:SetAlpha(1)
             self.mwBar:Show()
+            self.mwBar.previewLayer:Hide()
+            self.mwNativeContainer:Show()
+            if JimJimHUDDB.hideOOC and (not activeView) then
+                self.mwBar.emptyShell:Hide()
+                self.mwBar.dividerLayer:SetAlpha(1)
+            else
+                self.mwBar.emptyShell:SetAlpha(activeView and (JimJimHUDDB.alphaCombat or 1.0) or (JimJimHUDDB.alphaOOC or 0.25))
+                self.mwBar.emptyShell:Show()
+                self.mwBar.dividerLayer:SetAlpha(1)
+            end
+            self:SyncMWBoltGeometry()
+        else
+            -- Preview / Edit Mode / Non-Forever Fallback
+            if self.mwNativeContainer then self.mwNativeContainer:Hide() end
+            self.mwBar.emptyShell:Show()
+            self.mwBar.emptyShell:SetAlpha(1)
+            self.mwBar.dividerLayer:SetAlpha(1)
+            self.mwBar.previewLayer:Show()
+            local showStacks = mwDisplayStacks
+            local full = (showStacks >= 5)
+            for i = 1, 5 do
+                local pip = self.mwBar.pips[i]
+                local lit = (i <= showStacks)
+                if lit then
+                    pip.fill:Show()
+                    if full then
+                        pip.fill:SetColorTexture(1.00, 0.86, 0.28, 1.0)
+                        if pip.SetBackdropBorderColor then pip:SetBackdropBorderColor(1.00, 0.90, 0.36, 1.0) end
+                        pip.glow:SetVertexColor(THEME.arcWhite[1], THEME.arcWhite[2], THEME.arcWhite[3])
+                        pip.glow:SetAlpha(0.60 + 0.35 * math.sin(now * 9))
+                    else
+                        pip.fill:SetColorTexture(0.18, 0.88, 0.96, 1.0)
+                        if pip.SetBackdropBorderColor then pip:SetBackdropBorderColor(0.32, 0.92, 1.00, 0.95) end
+                        pip.glow:SetVertexColor(THEME.cyan[1], THEME.cyan[2], THEME.cyan[3])
+                        pip.glow:SetAlpha(0.35)
+                    end
+                else
+                    pip.fill:Hide()
+                    if pip.SetBackdropBorderColor then pip:SetBackdropBorderColor(0.18, 0.34, 0.46, 0.72) end
+                    pip.glow:SetAlpha(0)
+                end
+            end
+            local mwRem = isMWPreview and 28 or ((state.mwExpires and state.mwExpires > now) and (state.mwExpires - now) or 0)
+            local remStr = (mwRem > 0.1) and string.format("  (%.0fs)", mwRem) or ""
+            if full then
+                self.mwBar.label:SetText("MAELSTROM READY!" .. remStr)
+                self.mwBar.label:SetTextColor(1.0, 0.88, 0.30)
+            elseif showStacks > 0 then
+                self.mwBar.label:SetText(string.format("MAELSTROM  %d / 5%s", showStacks, remStr))
+                self.mwBar.label:SetTextColor(0.40, 0.94, 1.0)
+            else
+                self.mwBar.label:SetText("MAELSTROM")
+                self.mwBar.label:SetTextColor(0.55, 0.72, 0.82)
+            end
+            local fallActive = activeView or (showStacks > 0)
+            if JimJimHUDDB.hideOOC and (not fallActive) then
+                self.mwBar:Hide()
+            else
+                self.mwBar:SetAlpha(fallActive and (JimJimHUDDB.alphaCombat or 1.0) or (JimJimHUDDB.alphaOOC or 0.25))
+                self.mwBar:Show()
+            end
         end
     else
         self.mwBar:Hide()
@@ -1124,7 +1399,12 @@ function S:UpdateTestMode(t, elapsed)
 end
 function S:OnSpecChanged() state.spec = SD.GetEffectiveSpec(); RefreshKnownSpells(); self:BindTotemButtons(); self:ApplyLayout() end
 function S:OnSpellsOrTalentsChanged() state.spec = SD.GetEffectiveSpec(); RefreshKnownSpells(); self:BindTotemButtons(); self:ApplyLayout() end
-function S:OnCombatChanged(inCombat) SyncBuffs(); SyncTotems(); HUD:WakeUpdate() end
+function S:OnCombatChanged(inCombat)
+    if (not inCombat) and state.mwNativePending then
+        self:SetupNativeMaelstrom()
+    end
+    SyncBuffs(); SyncTotems(); HUD:WakeUpdate()
+end
 function S:OnTestModeChanged(on) if not on then state.prevWF = false; state.prevPurge = false; state.prevTremor = false; state.mwPreview = false; state.mwPreviewTime = 0 end end
 
 function S:HandleSlashCommand(cmd, arg)

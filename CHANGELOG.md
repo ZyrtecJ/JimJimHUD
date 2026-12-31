@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.9.16 (2026-12-30)
+
+### Shaman Real-Time Native `AuraContainer` 5-Point Maelstrom Weapon Tracker (`Classes\Shaman.lua`)
+- **True Real-Time In-Combat & OOC Tracking**: Upgraded `JJHShmMWBar` to WoW Forever's native Blizzard `AuraContainer` API (`CustomAuraContainerTemplate`, `SetApplicationBar`, `SetApplicationCount`, `SetDurationBar`) driving spell IDs `408505` / `53817` directly from C++. Stacks `1 → 5`, the **30s buff timer drain bar**, and the **MAELSTROM X / 5** / **MAELSTROM READY!** label now update **instantaneously in real time both in combat (while values are secret!) and out of combat** with zero Cooldown Manager setup required.
+- **5-Pip Masking & Native 5-Stack Surge Effects**: Added crisp dark pip dividers & hollow borders carving the native bar into 5 distinct storm-energy pips. A gated 5-stack `AuraContainer` slot drives a **gold 5-pip fill**, **5 pulsing additive sparks**, and **crackling Storm Collar lightning** automatically via pure C++ `AnimationGroup`s whenever you hit 5 stacks.
+- **OOC Persistence, Click-Through & Fallback**: Empty pip sockets follow normal `alphaOOC` / `hideOOC` fading while active stacks stay at full `1.0` alpha in and out of combat; zero tooltips or mouse capture; removes Maelstrom Weapon from the Cooldown Manager setup prompt once native mode is active; keeps animated preview/fallback for `/jjh test`, `/jjh mw test`, and Edit Mode.
+
 ## v2.9.15 (2026-12-30)
 
 ### Shaman Persistent Out-of-Combat Maelstrom Weapon Self-Buff (`Classes\Shaman.lua`)
