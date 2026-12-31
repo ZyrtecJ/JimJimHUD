@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.9.17 (2026-12-30)
+
+### Shaman Maelstrom `AuraContainer` Combat-Safety Fix (`Classes\Shaman.lua`)
+- **Fixed Errors After Spending 5 Stacks & Re-Stacking**: Split the stacks view (`JJHShmMWStacksAC`) and 5-stack surge gate (`JJHShmMWFiveAC`) into **two separate `AuraContainer`s** (matching `ShamanForever`) so Blizzard's aura slot allocator never conflicts when Maelstrom Weapon is consumed by Lightning Bolt and gained again.
+- **Zero In-Combat / Secret-Aura Mutations**: Added `AurasReadable()` guarding (`not InCombatLockdown()` and `not C_Secrets.ShouldAurasBeSecret()`), removed `SyncMWBoltGeometry()` from `OnUpdate()`, wrapped both `initializeFrame` callbacks in `pcall`, and sized/anchored the 5-stack lightning textures immediately on creation so nothing mutates inside or around the `AuraContainer`s during combat.
+- **Deferred Setup & Clean Debug**: Only creates the native containers once Maelstrom Weapon is known (and retries safely on combat exit), skips redundant Cooldown Manager polling while native mode is active in combat, and includes `NativeMW=` in `/jjh debug`.
+
 ## v2.9.16 (2026-12-30)
 
 ### Shaman Real-Time Native `AuraContainer` 5-Point Maelstrom Weapon Tracker (`Classes\Shaman.lua`)

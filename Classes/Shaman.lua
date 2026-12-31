@@ -142,6 +142,18 @@ local MW_BUFF_IDS = { [408505] = true, [53817] = true }
 local TIMER_REMAINING = (Enum and Enum.StatusBarTimerDirection and Enum.StatusBarTimerDirection.RemainingTime) or 1
 local TIMER_IMMEDIATE = (Enum and Enum.StatusBarInterpolation and Enum.StatusBarInterpolation.Immediate) or 0
 
+local function AurasSecret()
+    if C_Secrets and C_Secrets.ShouldAurasBeSecret then
+        local ok, v = pcall(C_Secrets.ShouldAurasBeSecret)
+        if ok and (C.IsSecret(v) or v == true) then return true end
+    end
+    return false
+end
+
+local function AurasReadable()
+    return (not InCombatLockdown()) and (not AurasSecret())
+end
+
 local DEFAULT_CLASS_DB = {
     showClassArt = true,
     showManaArc = true,
@@ -182,7 +194,7 @@ local state = {
     racialDef = nil, racialByName = nil, racialActive = false, racialName = nil, racialEnd = 0, racialDur = 10, racialColor = THEME.cyan,
     activeShield = nil, shieldCharges = 0,
     mwStacks = 0, mwExpires = 0, hasMW = false, prevMWStacks = 0, mwPreview = false, mwPreviewTime = 0,
-    mwNativeOK = false, mwNativePending = false,
+    mwNativeOK = false, mwNativePending = false, mwLayoutPending = false,
     hasClearcasting = false,
     weaponEnchant = { mh = { has = false, expirationMs = 0 }, oh = { has = false, expirationMs = 0 } },
     totemState = { {}, {}, {}, {} },
@@ -645,6 +657,13 @@ function S:Init(anchor)
     end
     mwBar.emptyShell = emptyShell
 
+    -- Layer 1b: Safe wrapper holding separate native AuraContainers (mutated strictly when AurasReadable()!)
+    local nativeHost = CreateFrame("Frame", nil, mwBar)
+    nativeHost:SetAllPoints(mwBar)
+    nativeHost:SetFrameLevel(mwBaseLvl + 1)
+    pcall(nativeHost.EnableMouse, nativeHost, false)
+    mwBar.nativeHost = nativeHost
+
     -- Layer 7: Vertical separator masks + hollow crisp borders carving the continuous StatusBar into 5 distinct pips
     local dividerLayer = CreateFrame("Frame", nil, mwBar)
     dividerLayer:SetAllPoints(mwBar)
@@ -812,166 +831,209 @@ end
 
 function S:SyncMWBoltGeometry()
     if not self.mwBoltHost or not self.root then return end
-    local db = GetDB()
-    local artOn = (JimJimHUDDB.showClassDesign ~= false) and (db.showClassArt ~= false)
-    if not artOn then
-        self.mwBoltHost:SetAlpha(0)
+    if not AurasReadable() then
+        state.mwLayoutPending = true
         return
     end
-    local R = JimJimHUDDB.arcRadius or 155
-    local sc = R / 155.0
-    local off = 105 * sc
-    local dAlpha = (JimJimHUDDB and JimJimHUDDB.designAlpha) or 0.90
-    self.mwBoltHost:SetAlpha(dAlpha)
-    if self.mwBoltLeft then
-        self.mwBoltLeft:SetSize(256 * sc, 512 * sc)
-        self.mwBoltLeft:ClearAllPoints()
-        self.mwBoltLeft:SetPoint("RIGHT", self.root, "CENTER", -off, 0)
-    end
-    if self.mwBoltRight then
-        self.mwBoltRight:SetSize(256 * sc, 512 * sc)
-        self.mwBoltRight:ClearAllPoints()
-        self.mwBoltRight:SetPoint("LEFT", self.root, "CENTER", off, 0)
-    end
+    pcall(function()
+        local db = GetDB()
+        local artOn = (JimJimHUDDB.showClassDesign ~= false) and (db.showClassArt ~= false)
+        if not artOn then
+            self.mwBoltHost:SetAlpha(0)
+            return
+        end
+        local R = JimJimHUDDB.arcRadius or 155
+        local sc = R / 155.0
+        local off = 105 * sc
+        local dAlpha = (JimJimHUDDB and JimJimHUDDB.designAlpha) or 0.90
+        self.mwBoltHost:SetAlpha(dAlpha)
+        if self.mwBoltLeft then
+            self.mwBoltLeft:SetSize(256 * sc, 512 * sc)
+            self.mwBoltLeft:ClearAllPoints()
+            self.mwBoltLeft:SetPoint("RIGHT", self.root, "CENTER", -off, 0)
+        end
+        if self.mwBoltRight then
+            self.mwBoltRight:SetSize(256 * sc, 512 * sc)
+            self.mwBoltRight:ClearAllPoints()
+            self.mwBoltRight:SetPoint("LEFT", self.root, "CENTER", off, 0)
+        end
+    end)
 end
 
 function S:SetupNativeMaelstrom()
-    if state.mwNativeOK or not self.mwBar then return end
-    if InCombatLockdown() then
+    if state.mwNativeOK or not self.mwBar or not self.mwBar.nativeHost then return end
+    if not (state.hasMW or state.mwStacks > 0) then return end
+    if not AurasReadable() then
         state.mwNativePending = true
         return
     end
     local mwBar = self.mwBar
+    local host = mwBar.nativeHost
     local baseLvl = mwBar:GetFrameLevel()
-    local ok, ac = pcall(function()
-        local c = CreateFrame("AuraContainer", "JJHShmMWAuraContainer", mwBar, "CustomAuraContainerTemplate")
-        c:SetAllPoints(mwBar)
-        c:SetUnit("player")
-        pcall(c.EnableMouse, c, false)
+    local ok, c1, c2 = pcall(function()
+        -- Container 1: Real-time 5-pip application bar, 30s drain bar & stack label
+        local stacksAC = CreateFrame("AuraContainer", "JJHShmMWStacksAC", host, "CustomAuraContainerTemplate")
+        stacksAC:SetSize(224, 40)
+        stacksAC:SetPoint("TOPLEFT", host, "TOPLEFT", 0, 0)
+        stacksAC:SetUnit("player")
+        pcall(stacksAC.EnableMouse, stacksAC, false)
 
-        -- Slot 1: Real-time 5-pip application bar, 30s drain bar & stack label
-        c:AddAuraSlot("mw-stacks", "HELPFUL", {
+        stacksAC:AddAuraSlot("mw-stacks", "HELPFUL", {
             candidateFilters = { includeSpellIDs = MW_BUFF_IDS },
             initializeFrame = function(button)
-                button:SetAllPoints(c)
-                pcall(button.EnableMouse, button, false)
+                pcall(function()
+                    button:SetSize(224, 40)
+                    button:SetPoint("TOPLEFT", stacksAC, "TOPLEFT", 0, 0)
+                    pcall(button.EnableMouse, button, false)
 
-                local bar = CreateFrame("StatusBar", nil, button)
-                bar:SetSize(220, 12)
-                bar:SetPoint("TOPLEFT", button, "TOPLEFT", 2, -17)
-                bar:SetFrameLevel(baseLvl + 2)
-                bar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
-                bar:SetStatusBarColor(0.18, 0.88, 0.96, 1.0)
-                pcall(button.SetApplicationBar, button, bar, {
-                    minApplications = 0,
-                    maxApplications = 5,
-                    interpolation = TIMER_IMMEDIATE,
-                })
+                    local bar = CreateFrame("StatusBar", nil, button)
+                    bar:SetSize(220, 12)
+                    bar:SetPoint("TOPLEFT", button, "TOPLEFT", 2, -17)
+                    bar:SetFrameLevel(baseLvl + 2)
+                    bar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+                    bar:SetStatusBarColor(0.18, 0.88, 0.96, 1.0)
+                    pcall(button.SetApplicationBar, button, bar, {
+                        minApplications = 0,
+                        maxApplications = 5,
+                        interpolation = TIMER_IMMEDIATE,
+                    })
 
-                local dBar = CreateFrame("StatusBar", nil, button)
-                dBar:SetSize(214, 3)
-                dBar:SetPoint("TOPLEFT", button, "TOPLEFT", 5, -33)
-                dBar:SetFrameLevel(baseLvl + 3)
-                dBar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
-                dBar:SetStatusBarColor(0.32, 0.94, 1.00, 0.92)
-                local dbg = dBar:CreateTexture(nil, "BACKGROUND")
-                dbg:SetAllPoints(); dbg:SetColorTexture(0.03, 0.06, 0.10, 0.78)
-                pcall(button.SetDurationBar, button, dBar, {
-                    interpolation = TIMER_IMMEDIATE,
-                    direction = TIMER_REMAINING,
-                })
+                    local dBar = CreateFrame("StatusBar", nil, button)
+                    dBar:SetSize(214, 3)
+                    dBar:SetPoint("TOPLEFT", button, "TOPLEFT", 5, -33)
+                    dBar:SetFrameLevel(baseLvl + 3)
+                    dBar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+                    dBar:SetStatusBarColor(0.32, 0.94, 1.00, 0.92)
+                    local dbg = dBar:CreateTexture(nil, "BACKGROUND")
+                    dbg:SetAllPoints(); dbg:SetColorTexture(0.03, 0.06, 0.10, 0.78)
+                    pcall(button.SetDurationBar, button, dBar, {
+                        interpolation = TIMER_IMMEDIATE,
+                        direction = TIMER_REMAINING,
+                    })
 
-                local lblHost = CreateFrame("Frame", nil, button)
-                lblHost:SetAllPoints(button)
-                lblHost:SetFrameLevel(baseLvl + 8)
-                local fs = lblHost:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-                fs:SetPoint("TOP", lblHost, "TOP", 0, 0)
-                fs:SetShadowOffset(1, -1); fs:SetShadowColor(0, 0, 0, 1)
-                local fmt = BuildMWCountFormatter()
-                pcall(button.SetApplicationCount, button, fs, fmt and { formatter = fmt } or nil)
+                    local lblHost = CreateFrame("Frame", nil, button)
+                    lblHost:SetAllPoints(button)
+                    lblHost:SetFrameLevel(baseLvl + 8)
+                    local fs = lblHost:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+                    fs:SetPoint("TOP", lblHost, "TOP", 0, 0)
+                    fs:SetShadowOffset(1, -1); fs:SetShadowColor(0, 0, 0, 1)
+                    local fmt = BuildMWCountFormatter()
+                    pcall(button.SetApplicationCount, button, fs, fmt and { formatter = fmt } or nil)
+                end)
             end,
         })
 
-        -- Slot 2: 5-stack gate driving gold pip overlay, 5 pulsing sparks & Storm Collar lightning in C++
-        c:AddAuraSlot("mw-five", "HELPFUL", {
+        -- Container 2 (separate AuraContainer!): 5-stack gate driving gold overlay, sparks & lightning in pure C++
+        local fiveAC = CreateFrame("AuraContainer", "JJHShmMWFiveAC", host, "CustomAuraContainerTemplate")
+        fiveAC:SetSize(224, 40)
+        fiveAC:SetPoint("TOPLEFT", host, "TOPLEFT", 0, 0)
+        fiveAC:SetUnit("player")
+        pcall(fiveAC.EnableMouse, fiveAC, false)
+
+        fiveAC:AddAuraSlot("mw-five", "HELPFUL", {
             candidateFilters = { includeSpellIDs = MW_BUFF_IDS },
             initializeFrame = function(button)
-                button:SetAllPoints(c)
-                pcall(button.EnableMouse, button, false)
+                pcall(function()
+                    button:SetSize(224, 40)
+                    button:SetPoint("TOPLEFT", fiveAC, "TOPLEFT", 0, 0)
+                    pcall(button.EnableMouse, button, false)
 
-                local gateBar = CreateFrame("StatusBar", nil, button)
-                gateBar:SetAllPoints(button)
-                gateBar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
-                gateBar:SetStatusBarColor(0, 0, 0, 0)
-                gateBar:Hide()
+                    local gateBar = CreateFrame("StatusBar", nil, button)
+                    gateBar:SetAllPoints(button)
+                    gateBar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+                    gateBar:SetStatusBarColor(0, 0, 0, 0)
+                    gateBar:Hide()
 
-                local okGate = pcall(button.SetApplicationBar, button, gateBar, {
-                    minApplications = 5,
-                    maxApplications = 5,
-                    interpolation = TIMER_IMMEDIATE,
-                })
-                if not okGate then return end
+                    local okGate = pcall(button.SetApplicationBar, button, gateBar, {
+                        minApplications = 5,
+                        maxApplications = 5,
+                        interpolation = TIMER_IMMEDIATE,
+                    })
+                    if not okGate then return end
 
-                -- Gold 5-pip fill overlay
-                local goldHost = CreateFrame("Frame", nil, gateBar)
-                goldHost:SetAllPoints(c)
-                goldHost:SetFrameLevel(baseLvl + 4)
-                local goldTex = goldHost:CreateTexture(nil, "ARTWORK")
-                goldTex:SetSize(220, 12)
-                goldTex:SetPoint("TOPLEFT", goldHost, "TOPLEFT", 2, -17)
-                goldTex:SetColorTexture(1.00, 0.86, 0.28, 1.0)
+                    -- Gold 5-pip fill overlay
+                    local goldHost = CreateFrame("Frame", nil, gateBar)
+                    goldHost:SetSize(224, 40)
+                    goldHost:SetPoint("TOPLEFT", fiveAC, "TOPLEFT", 0, 0)
+                    goldHost:SetFrameLevel(baseLvl + 4)
+                    local goldTex = goldHost:CreateTexture(nil, "ARTWORK")
+                    goldTex:SetSize(220, 12)
+                    goldTex:SetPoint("TOPLEFT", goldHost, "TOPLEFT", 2, -17)
+                    goldTex:SetColorTexture(1.00, 0.86, 0.28, 1.0)
 
-                -- 5 pulsing additive sparks
-                local sparkHost = CreateFrame("Frame", nil, gateBar)
-                sparkHost:SetAllPoints(c)
-                sparkHost:SetFrameLevel(baseLvl + 5)
-                for i = 1, 5 do
-                    local sp = sparkHost:CreateTexture(nil, "OVERLAY")
-                    sp:SetTexture(HUD.MEDIA_PATH .. "SleekSpark")
-                    sp:SetBlendMode("ADD")
-                    sp:SetSize(68, 36)
-                    sp:SetPoint("CENTER", sparkHost, "TOPLEFT", 24 + (i - 1) * 44, -23)
-                    sp:SetVertexColor(THEME.arcWhite[1], THEME.arcWhite[2], THEME.arcWhite[3])
-                    local ag = sp:CreateAnimationGroup()
-                    ag:SetLooping("BOUNCE")
-                    local anim = ag:CreateAnimation("Alpha")
-                    anim:SetFromAlpha(0.30); anim:SetToAlpha(0.95); anim:SetDuration(0.32); anim:SetSmoothing("IN_OUT")
-                    ag:Play()
-                end
+                    -- 5 pulsing additive sparks
+                    local sparkHost = CreateFrame("Frame", nil, gateBar)
+                    sparkHost:SetSize(224, 40)
+                    sparkHost:SetPoint("TOPLEFT", fiveAC, "TOPLEFT", 0, 0)
+                    sparkHost:SetFrameLevel(baseLvl + 5)
+                    for i = 1, 5 do
+                        local sp = sparkHost:CreateTexture(nil, "OVERLAY")
+                        sp:SetTexture(HUD.MEDIA_PATH .. "SleekSpark")
+                        sp:SetBlendMode("ADD")
+                        sp:SetSize(68, 36)
+                        sp:SetPoint("CENTER", sparkHost, "TOPLEFT", 24 + (i - 1) * 44, -23)
+                        sp:SetVertexColor(THEME.arcWhite[1], THEME.arcWhite[2], THEME.arcWhite[3])
+                        local ag = sp:CreateAnimationGroup()
+                        ag:SetLooping("BOUNCE")
+                        local anim = ag:CreateAnimation("Alpha")
+                        anim:SetFromAlpha(0.30); anim:SetToAlpha(0.95); anim:SetDuration(0.32); anim:SetSmoothing("IN_OUT")
+                        ag:Play()
+                    end
 
-                -- Native 5-stack crackling Storm Collar lightning (pure C++ AnimationGroup)
-                local boltHost = CreateFrame("Frame", nil, gateBar)
-                boltHost:SetAllPoints(S.root)
-                boltHost:SetFrameStrata(S.root:GetFrameStrata())
-                boltHost:SetFrameLevel(math.max(1, S.root:GetFrameLevel()))
-                local bL = boltHost:CreateTexture(nil, "BACKGROUND", nil, -5)
-                bL:SetTexture(HUD.MEDIA_PATH .. "Shaman\\ShamanLightningLeft")
-                bL:SetBlendMode("ADD")
-                bL:SetVertexColor(THEME.arcWhite[1], THEME.arcWhite[2], THEME.arcWhite[3])
-                local bR = boltHost:CreateTexture(nil, "BACKGROUND", nil, -5)
-                bR:SetTexture(HUD.MEDIA_PATH .. "Shaman\\ShamanLightningRight")
-                bR:SetBlendMode("ADD")
-                bR:SetVertexColor(THEME.arcWhite[1], THEME.arcWhite[2], THEME.arcWhite[3])
-                for _, bt in ipairs({ bL, bR }) do
-                    local ag = bt:CreateAnimationGroup()
-                    ag:SetLooping("BOUNCE")
-                    local anim = ag:CreateAnimation("Alpha")
-                    anim:SetFromAlpha(0.36); anim:SetToAlpha(0.92); anim:SetDuration(0.26); anim:SetSmoothing("IN_OUT")
-                    ag:Play()
-                end
-                S.mwBoltHost = boltHost
-                S.mwBoltLeft = bL
-                S.mwBoltRight = bR
+                    -- Native 5-stack crackling Storm Collar lightning (sized & anchored immediately so zero combat mutations!)
+                    local db = GetDB()
+                    local artOn = (JimJimHUDDB.showClassDesign ~= false) and (db.showClassArt ~= false)
+                    local R = JimJimHUDDB.arcRadius or 155
+                    local sc = R / 155.0
+                    local off = 105 * sc
+                    local dAlpha = (JimJimHUDDB and JimJimHUDDB.designAlpha) or 0.90
+
+                    local boltHost = CreateFrame("Frame", nil, gateBar)
+                    boltHost:SetAllPoints(S.root)
+                    boltHost:SetFrameStrata(S.root:GetFrameStrata())
+                    boltHost:SetFrameLevel(math.max(1, S.root:GetFrameLevel()))
+                    boltHost:SetAlpha(artOn and dAlpha or 0)
+
+                    local bL = boltHost:CreateTexture(nil, "BACKGROUND", nil, -5)
+                    bL:SetTexture(HUD.MEDIA_PATH .. "Shaman\\ShamanLightningLeft")
+                    bL:SetBlendMode("ADD")
+                    bL:SetSize(256 * sc, 512 * sc)
+                    bL:SetPoint("RIGHT", S.root, "CENTER", -off, 0)
+                    bL:SetVertexColor(THEME.arcWhite[1], THEME.arcWhite[2], THEME.arcWhite[3])
+
+                    local bR = boltHost:CreateTexture(nil, "BACKGROUND", nil, -5)
+                    bR:SetTexture(HUD.MEDIA_PATH .. "Shaman\\ShamanLightningRight")
+                    bR:SetBlendMode("ADD")
+                    bR:SetSize(256 * sc, 512 * sc)
+                    bR:SetPoint("LEFT", S.root, "CENTER", off, 0)
+                    bR:SetVertexColor(THEME.arcWhite[1], THEME.arcWhite[2], THEME.arcWhite[3])
+
+                    for _, bt in ipairs({ bL, bR }) do
+                        local ag = bt:CreateAnimationGroup()
+                        ag:SetLooping("BOUNCE")
+                        local anim = ag:CreateAnimation("Alpha")
+                        anim:SetFromAlpha(0.36); anim:SetToAlpha(0.92); anim:SetDuration(0.26); anim:SetSmoothing("IN_OUT")
+                        ag:Play()
+                    end
+                    S.mwBoltHost = boltHost
+                    S.mwBoltLeft = bL
+                    S.mwBoltRight = bR
+                end)
             end,
         })
-        return c
+        return stacksAC, fiveAC
     end)
 
-    if ok and ac then
-        self.mwNativeContainer = ac
+    if ok and c1 and c2 then
+        self.mwStacksAC = c1
+        self.mwFiveAC = c2
         state.mwNativeOK = true
         state.mwNativePending = false
-        self:SyncMWBoltGeometry()
+        if JimJimHUDDB and JimJimHUDDB.enabled and (GetDB().showMaelstrom ~= false) then
+            mwBar:SetAlpha(1)
+            mwBar:Show()
+            host:Show()
+        end
     else
         state.mwNativeOK = false
         state.mwNativePending = false
@@ -1028,7 +1090,13 @@ function S:ApplyLayout()
     self.manaArc:SetGeometry(R, 12)
     self.totemRoot:SetShown(db.showTotemBar ~= false)
     self.reagentRoot:SetShown(db.showUtility ~= false)
-    if self.mwBar then self.mwBar:SetScale(JimJimHUDDB.scale or 1.0) end
+    if self.mwBar then
+        if AurasReadable() then
+            self.mwBar:SetScale(JimJimHUDDB.scale or 1.0)
+        else
+            state.mwLayoutPending = true
+        end
+    end
     self:SyncMWBoltGeometry()
 end
 
@@ -1058,7 +1126,7 @@ function S:OnUpdate(elapsed)
             state.purgeReady, state.purgeIcon = C.HasPurgeableMagicBuff("target", maxD)
         end
     end
-    if HUD.inCombat or state.hasMW or state.mwStacks > 0 then
+    if (not state.mwNativeOK or AurasReadable()) and (HUD.inCombat or state.hasMW or state.mwStacks > 0) then
         state.lastCMScan = state.lastCMScan + elapsed
         if state.lastCMScan >= 0.15 then
             state.lastCMScan = 0
@@ -1217,23 +1285,25 @@ function S:OnUpdate(elapsed)
         local activeView = HUD.inCombat or HUD.isCasting or hasEnemyTarget or isMWPreview
 
         if state.mwNativeOK and (not isMWPreview) then
-            -- Live real-time mode: Blizzard C++ AuraContainer drives 5 pips, 30s drain bar, label & 5-stack lightning!
-            self.mwBar:SetAlpha(1)
-            self.mwBar:Show()
+            -- Live real-time mode: ZERO mutations to AuraContainers or their children during combat/secret auras!
             self.mwBar.previewLayer:Hide()
-            self.mwNativeContainer:Show()
+            if AurasReadable() then
+                if not self.mwBar:IsShown() then self.mwBar:Show() end
+                self.mwBar:SetAlpha(1)
+                if not self.mwBar.nativeHost:IsShown() then self.mwBar.nativeHost:Show() end
+            end
             if JimJimHUDDB.hideOOC and (not activeView) then
                 self.mwBar.emptyShell:Hide()
-                self.mwBar.dividerLayer:SetAlpha(1)
             else
                 self.mwBar.emptyShell:SetAlpha(activeView and (JimJimHUDDB.alphaCombat or 1.0) or (JimJimHUDDB.alphaOOC or 0.25))
                 self.mwBar.emptyShell:Show()
-                self.mwBar.dividerLayer:SetAlpha(1)
             end
-            self:SyncMWBoltGeometry()
+            self.mwBar.dividerLayer:SetAlpha(1)
         else
             -- Preview / Edit Mode / Non-Forever Fallback
-            if self.mwNativeContainer then self.mwNativeContainer:Hide() end
+            if self.mwBar.nativeHost and AurasReadable() and self.mwBar.nativeHost:IsShown() then
+                self.mwBar.nativeHost:Hide()
+            end
             self.mwBar.emptyShell:Show()
             self.mwBar.emptyShell:SetAlpha(1)
             self.mwBar.dividerLayer:SetAlpha(1)
@@ -1275,15 +1345,19 @@ function S:OnUpdate(elapsed)
                 self.mwBar.label:SetTextColor(0.55, 0.72, 0.82)
             end
             local fallActive = activeView or (showStacks > 0)
-            if JimJimHUDDB.hideOOC and (not fallActive) then
-                self.mwBar:Hide()
-            else
-                self.mwBar:SetAlpha(fallActive and (JimJimHUDDB.alphaCombat or 1.0) or (JimJimHUDDB.alphaOOC or 0.25))
-                self.mwBar:Show()
+            if AurasReadable() or (not state.mwNativeOK) then
+                if JimJimHUDDB.hideOOC and (not fallActive) then
+                    self.mwBar:Hide()
+                else
+                    self.mwBar:SetAlpha(fallActive and (JimJimHUDDB.alphaCombat or 1.0) or (JimJimHUDDB.alphaOOC or 0.25))
+                    self.mwBar:Show()
+                end
             end
         end
     else
-        self.mwBar:Hide()
+        if AurasReadable() or (not state.mwNativeOK) then
+            if self.mwBar:IsShown() then self.mwBar:Hide() end
+        end
     end
 
     -- Shocks (CD, range red tint, OOM blue tint)
@@ -1378,7 +1452,7 @@ function S:OnUpdate(elapsed)
             self.boltLeft:SetVertexColor(pc[1], pc[2], pc[3]); self.boltLeft:SetAlpha(a)
             self.boltRight:SetSize(256 * sc * exp, 512 * sc * exp); self.boltRight:ClearAllPoints(); self.boltRight:SetPoint("LEFT", self.root, "CENTER", off + drift, 0)
             self.boltRight:SetVertexColor(pc[1], pc[2], pc[3]); self.boltRight:SetAlpha(a)
-        elseif state.mwStacks >= 5 or ((HUD.testMode or state.mwPreview) and mwDisplayStacks >= 5) then
+        elseif ((not state.mwNativeOK) and state.mwStacks >= 5) or (isMWPreview and mwDisplayStacks >= 5) then
             self.boltLeft:SetSize(256 * sc, 512 * sc); self.boltLeft:ClearAllPoints(); self.boltLeft:SetPoint("RIGHT", self.root, "CENTER", -off, 0)
             self.boltRight:SetSize(256 * sc, 512 * sc); self.boltRight:ClearAllPoints(); self.boltRight:SetPoint("LEFT", self.root, "CENTER", off, 0)
             local f = 0.4 + 0.45 * math.abs(math.sin(now * 9))
@@ -1398,10 +1472,20 @@ function S:UpdateTestMode(t, elapsed)
     self:OnUpdate(elapsed)
 end
 function S:OnSpecChanged() state.spec = SD.GetEffectiveSpec(); RefreshKnownSpells(); self:BindTotemButtons(); self:ApplyLayout() end
-function S:OnSpellsOrTalentsChanged() state.spec = SD.GetEffectiveSpec(); RefreshKnownSpells(); self:BindTotemButtons(); self:ApplyLayout() end
+function S:OnSpellsOrTalentsChanged()
+    state.spec = SD.GetEffectiveSpec(); RefreshKnownSpells(); self:BindTotemButtons()
+    if state.hasMW and not state.mwNativeOK then self:SetupNativeMaelstrom() end
+    self:ApplyLayout()
+end
 function S:OnCombatChanged(inCombat)
-    if (not inCombat) and state.mwNativePending then
-        self:SetupNativeMaelstrom()
+    if not inCombat then
+        if state.mwNativePending or (state.hasMW and not state.mwNativeOK) then
+            self:SetupNativeMaelstrom()
+        end
+        if state.mwLayoutPending then
+            state.mwLayoutPending = false
+            self:ApplyLayout()
+        end
     end
     SyncBuffs(); SyncTotems(); HUD:WakeUpdate()
 end
@@ -1492,7 +1576,7 @@ function S:BuildSidebarTabs(O)
 end
 
 function S:PrintDebug()
-    HUD:Print(string.format("Shaman v2: Spec=%s Shield=%s(%d) MW=%d WF=%s Purge=%s Ankh=%d Scales=%d Oil=%d",
-        tostring(state.spec), tostring(state.activeShield), state.shieldCharges, state.mwStacks,
+    HUD:Print(string.format("Shaman v2: Spec=%s Shield=%s(%d) MW=%d(NativeMW=%s) WF=%s Purge=%s Ankh=%d Scales=%d Oil=%d",
+        tostring(state.spec), tostring(state.activeShield), state.shieldCharges, state.mwStacks, tostring(state.mwNativeOK),
         tostring(state.wfUntil > GetTime()), tostring(state.purgeReady), state.ankhCount, state.scalesCount, state.oilCount))
 end
