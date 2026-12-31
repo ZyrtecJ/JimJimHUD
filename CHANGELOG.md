@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.9.15 (2026-12-30)
+
+### Shaman Persistent Out-of-Combat Maelstrom Weapon Self-Buff (`Classes\Shaman.lua`)
+- **Persists Out of Combat & Across Pulls**: Reparented `JJHShmMWBar` to `UIParent` with `ignoreGlobalAlpha = true` so your active Maelstrom Weapon stacks stay at full visibility (even with no target, out of combat, or when **Hide Out of Combat** is enabled) until consumed or timed out — and respects `alphaOOC`/`hideOOC` normally once stacks hit `0`.
+- **Reliable Stack & Transition Tracking**: Stopped `SyncBuffs()` from discarding Maelstrom data when other player buffs are secret, always syncs on `UNIT_AURA` and combat transitions, polls Maelstrom every `0.15s` both in combat and out of combat, and fixed the 1-stack Cooldown Manager bug (WoW omits the count text at 1 stack).
+- **Duration Timer & 5-Stack Lightning Persistence**: Added remaining buff duration to the label (`MAELSTROM  3 / 5  (24s)` / `MAELSTROM READY!  (18s)`) and kept the 5-stack crackling lightning collar animation active out of combat until spent or expired.
+
 ## v2.9.14 (2026-12-30)
 
 ### Shaman Maelstrom Bar Tooltip Removed (`Classes\Shaman.lua`)

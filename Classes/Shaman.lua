@@ -177,7 +177,7 @@ local state = {
     hasOH = false,
     racialDef = nil, racialByName = nil, racialActive = false, racialName = nil, racialEnd = 0, racialDur = 10, racialColor = THEME.cyan,
     activeShield = nil, shieldCharges = 0,
-    mwStacks = 0, hasMW = false, prevMWStacks = 0, mwPreview = false, mwPreviewTime = 0,
+    mwStacks = 0, mwExpires = 0, hasMW = false, prevMWStacks = 0, mwPreview = false, mwPreviewTime = 0,
     hasClearcasting = false,
     weaponEnchant = { mh = { has = false, expirationMs = 0 }, oh = { has = false, expirationMs = 0 } },
     totemState = { {}, {}, {}, {} },
@@ -361,8 +361,44 @@ local function SyncTotems()
     end
 end
 
+local function SyncMaelstromFromCDM()
+    if not (state.hasMW or state.mwStacks > 0) or not CM then return end
+    local mw = CM:ReadTrackedBuff("Maelstrom Weapon", 408505)
+    if not mw or not mw.tracked then return end
+    if mw.active then
+        if mw.stacks ~= nil then
+            state.mwStacks = math.max(1, math.min(5, mw.stacks))
+        elseif mw.rawStacks ~= nil and not C.IsSecret(mw.rawStacks) and mw.rawStacks == "" then
+            state.mwStacks = 1
+        elseif mw.rawStacks == nil then
+            state.mwStacks = 1
+        else
+            -- Secret stack string in combat: guarantee at least 1 while active
+            state.mwStacks = math.max(1, state.mwStacks or 0)
+        end
+        if mw.startTime and mw.duration and mw.duration > 0 then
+            state.mwExpires = mw.startTime + mw.duration
+        end
+    else
+        state.mwStacks = 0
+        state.mwExpires = 0
+    end
+end
+
 local function SyncBuffs()
     local buffs, sec = C.ScanUnitBuffs("player")
+    -- Check Maelstrom Weapon BEFORE skipping on other secret buffs!
+    local mw = buffs["Maelstrom Weapon"]
+    if mw then
+        state.mwStacks = math.max(1, math.min(5, mw.stacks or 1))
+        state.mwExpires = mw.expirationTime or 0
+    elseif not sec then
+        state.mwStacks = 0
+        state.mwExpires = 0
+    else
+        SyncMaelstromFromCDM()
+    end
+
     if sec then return end
     state.playerBuffs = buffs
     local now = GetTime()
@@ -374,8 +410,6 @@ local function SyncBuffs()
             break
         end
     end
-    local mw = buffs["Maelstrom Weapon"]
-    state.mwStacks = (mw and mw.stacks) and math.min(5, mw.stacks) or 0
     state.hasClearcasting = buffs["Clearcasting"] ~= nil
     state.hasWW = buffs["Water Walking"] ~= nil
     state.hasWB = (buffs["Water Breathing"] ~= nil) or (buffs["Unending Breath"] ~= nil)
@@ -392,12 +426,7 @@ local function SyncBuffs()
 end
 
 local function SyncCombatCDM()
-    if state.hasMW then
-        local mw = CM:ReadTrackedBuff("Maelstrom Weapon", 408505)
-        if mw.tracked then
-            state.mwStacks = mw.active and (mw.stacks or state.mwStacks) or 0
-        end
-    end
+    SyncMaelstromFromCDM()
 end
 
 local function SyncReagents()
@@ -587,8 +616,8 @@ function S:Init(anchor)
         self.abilityTiles[i] = t
     end
 
-    -- 4b. Dedicated Top-of-HUD 5-Point Maelstrom Weapon Tracker
-    local mwBar = CreateFrame("Frame", "JJHShmMWBar", self.root)
+    -- 4b. Dedicated Top-of-HUD 5-Point Maelstrom Weapon Tracker (self-buff, persists OOC!)
+    local mwBar = CreateFrame("Frame", "JJHShmMWBar", UIParent)
     mwBar:SetSize(224, 40)
     mwBar:SetPoint("CENTER", UIParent, "CENTER", 0, 196)
     mwBar.label = mwBar:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
@@ -650,7 +679,7 @@ function S:Init(anchor)
     -- Register Edit Mode Elements
     EM:RegisterElement("shmTotems", { frame = totRoot, label = "Totem Bar", settingsTab = "shm_totems", getDefaultPos = function() return 0, -144 end, onEditToggle = function(a) state.editShown = a; HUD:WakeUpdate() end })
     EM:RegisterElement("shmMain", { frame = mainRoot, label = "Shields/Imbue/Shocks", settingsTab = "shm_core", getDefaultPos = function() return 0, 134 end })
-    EM:RegisterElement("shmMW", { frame = mwBar, label = "Maelstrom Weapon (5)", settingsTab = "shm_core", getDefaultPos = function() return 0, 196 end })
+    EM:RegisterElement("shmMW", { frame = mwBar, label = "Maelstrom Weapon (5)", settingsTab = "shm_core", ignoreGlobalAlpha = true, getDefaultPos = function() return 0, 196 end })
     EM:RegisterElement("shmTarget", { frame = tgtRoot, label = "Target (FS & Purge)", settingsTab = "shm_target", getDefaultPos = function() return 142, 42 end })
     EM:RegisterElement("shmWF", { frame = wfF, label = "Windfury Alert", settingsTab = "shm_wf", getDefaultPos = function() return 0, 244 end, onEditToggle = function(a) if a then wfF.text:SetText("Windfury!"); wfF:Show() elseif not state.prevWF then wfF:Hide() end end })
     EM:RegisterElement("shmTremor", { frame = trF, label = "Tremor Warning", settingsTab = "shm_wf", getDefaultPos = function() return -148, 42 end })
@@ -680,7 +709,8 @@ function S:Init(anchor)
                 state.pendingFS = nil
             end
         elseif event == "UNIT_AURA" and arg1 == "player" then
-            if not InCombatLockdown() then SyncBuffs() end
+            SyncBuffs()
+            HUD:WakeUpdate()
         elseif event == "PLAYER_TOTEM_UPDATE" then
             SyncTotems()
         elseif event == "PLAYER_TARGET_CHANGED" then
@@ -750,6 +780,7 @@ function S:ApplyLayout()
     self.manaArc:SetGeometry(R, 12)
     self.totemRoot:SetShown(db.showTotemBar ~= false)
     self.reagentRoot:SetShown(db.showUtility ~= false)
+    if self.mwBar then self.mwBar:SetScale(JimJimHUDDB.scale or 1.0) end
 end
 
 function S:IsIdle()
@@ -778,9 +809,16 @@ function S:OnUpdate(elapsed)
             state.purgeReady, state.purgeIcon = C.HasPurgeableMagicBuff("target", maxD)
         end
     end
-    if HUD.inCombat then
+    if HUD.inCombat or state.hasMW or state.mwStacks > 0 then
         state.lastCMScan = state.lastCMScan + elapsed
-        if state.lastCMScan >= 0.12 then state.lastCMScan = 0; SyncCombatCDM() end
+        if state.lastCMScan >= 0.15 then
+            state.lastCMScan = 0
+            if HUD.inCombat then
+                SyncCombatCDM()
+            else
+                SyncBuffs()
+            end
+        end
     end
 
     -- 1. Mana Arc + Racial readout
@@ -921,7 +959,7 @@ function S:OnUpdate(elapsed)
         state.prevMWStacks = mwDisplayStacks
     end
 
-    if db.showMaelstrom ~= false and (state.hasMW or mwDisplayStacks > 0 or state.mwPreview or HUD.testMode or state.editShown) then
+    if JimJimHUDDB and JimJimHUDDB.enabled and db.showMaelstrom ~= false and (state.hasMW or mwDisplayStacks > 0 or state.mwPreview or HUD.testMode or state.editShown) then
         local showStacks = (state.editShown and mwDisplayStacks == 0) and 5 or mwDisplayStacks
         local full = (showStacks >= 5)
         for i = 1, 5 do
@@ -946,17 +984,29 @@ function S:OnUpdate(elapsed)
                 pip.glow:SetAlpha(0)
             end
         end
+        local mwRem = (HUD.testMode or state.mwPreview) and 28 or ((state.mwExpires and state.mwExpires > now) and (state.mwExpires - now) or 0)
+        local remStr = (mwRem > 0.1) and string.format("  (%.0fs)", mwRem) or ""
         if full then
-            self.mwBar.label:SetText("MAELSTROM READY!")
+            self.mwBar.label:SetText("MAELSTROM READY!" .. remStr)
             self.mwBar.label:SetTextColor(1.0, 0.88, 0.30)
         elseif showStacks > 0 then
-            self.mwBar.label:SetText(string.format("MAELSTROM  %d / 5", showStacks))
+            self.mwBar.label:SetText(string.format("MAELSTROM  %d / 5%s", showStacks, remStr))
             self.mwBar.label:SetTextColor(0.40, 0.94, 1.0)
         else
             self.mwBar.label:SetText("MAELSTROM")
             self.mwBar.label:SetTextColor(0.55, 0.72, 0.82)
         end
-        self.mwBar:Show()
+        -- Maelstrom is a persistent self-buff: always stay fully visible while stacks > 0 (even OOC or hideOOC)!
+        local hasEnemyTarget = (JimJimHUDDB.oocShowOnTarget ~= false)
+            and UnitExists and UnitExists("target")
+            and UnitCanAttack and C.SafeBool(UnitCanAttack("player", "target")) == true
+        local activeView = HUD.inCombat or HUD.isCasting or HUD.testMode or hasEnemyTarget or state.editShown or state.mwPreview or (showStacks > 0)
+        if JimJimHUDDB.hideOOC and (not activeView) then
+            self.mwBar:Hide()
+        else
+            self.mwBar:SetAlpha(activeView and (JimJimHUDDB.alphaCombat or 1.0) or (JimJimHUDDB.alphaOOC or 0.25))
+            self.mwBar:Show()
+        end
     else
         self.mwBar:Hide()
     end
@@ -1053,7 +1103,7 @@ function S:OnUpdate(elapsed)
             self.boltLeft:SetVertexColor(pc[1], pc[2], pc[3]); self.boltLeft:SetAlpha(a)
             self.boltRight:SetSize(256 * sc * exp, 512 * sc * exp); self.boltRight:ClearAllPoints(); self.boltRight:SetPoint("LEFT", self.root, "CENTER", off + drift, 0)
             self.boltRight:SetVertexColor(pc[1], pc[2], pc[3]); self.boltRight:SetAlpha(a)
-        elseif (state.mwStacks >= 5 and HUD.inCombat) or ((HUD.testMode or state.mwPreview) and mwDisplayStacks >= 5) then
+        elseif state.mwStacks >= 5 or ((HUD.testMode or state.mwPreview) and mwDisplayStacks >= 5) then
             self.boltLeft:SetSize(256 * sc, 512 * sc); self.boltLeft:ClearAllPoints(); self.boltLeft:SetPoint("RIGHT", self.root, "CENTER", -off, 0)
             self.boltRight:SetSize(256 * sc, 512 * sc); self.boltRight:ClearAllPoints(); self.boltRight:SetPoint("LEFT", self.root, "CENTER", off, 0)
             local f = 0.4 + 0.45 * math.abs(math.sin(now * 9))
@@ -1074,7 +1124,7 @@ function S:UpdateTestMode(t, elapsed)
 end
 function S:OnSpecChanged() state.spec = SD.GetEffectiveSpec(); RefreshKnownSpells(); self:BindTotemButtons(); self:ApplyLayout() end
 function S:OnSpellsOrTalentsChanged() state.spec = SD.GetEffectiveSpec(); RefreshKnownSpells(); self:BindTotemButtons(); self:ApplyLayout() end
-function S:OnCombatChanged(inCombat) if not inCombat then SyncBuffs(); SyncTotems() end end
+function S:OnCombatChanged(inCombat) SyncBuffs(); SyncTotems(); HUD:WakeUpdate() end
 function S:OnTestModeChanged(on) if not on then state.prevWF = false; state.prevPurge = false; state.prevTremor = false; state.mwPreview = false; state.mwPreviewTime = 0 end end
 
 function S:HandleSlashCommand(cmd, arg)
