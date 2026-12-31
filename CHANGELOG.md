@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.9.14 (2026-12-30)
+
+### Shaman Maelstrom Bar Tooltip Removed (`Classes\Shaman.lua`)
+- Removed the hover tooltip and mouse capture from the 5-point **Maelstrom Weapon** top tracker (`JJHShmMWBar`) so it stays completely click-through (Edit Mode dragging still works normally via its overlay frame).
+
 ## v2.9.13 (2026-12-30)
 
 ### No Duplicate Right Mana Arc (`Core\ResourceArcs.lua` + `Core\Core.lua` + `Core\Options.lua`)

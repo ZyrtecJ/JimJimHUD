@@ -618,11 +618,6 @@ function S:Init(anchor)
         pip.fill:Hide()
         mwBar.pips[i] = pip
     end
-    if HUD.AttachIconTooltip then
-        HUD:AttachIconTooltip(mwBar, function()
-            return { spellName = "Maelstrom Weapon", title = "Maelstrom Weapon", desc = "Tracks stacks 1–5; triggers lightning surge at 5 stacks." }
-        end)
-    end
     mwBar:Hide()
     self.mwBar = mwBar
 
